@@ -313,6 +313,7 @@ Used to deploy and initialize contracts and perform admin operations (verifier l
 | **Type** | PostgreSQL connection URL |
 | **Format** | `postgresql://<user>:<password>@<host>:<port>/<database>` |
 | **Example** | `DATABASE_URL=postgresql://carbonledger:secret@localhost:5432/carbonledger` |
+| **PgBouncer** | When using PgBouncer in transaction pooling mode, append `?pgbouncer=true&connection_limit=20` to `DATABASE_URL` or set `PGBOUNCER=true` in the environment to disable prepared statements and tune connection pooling. |
 | **Required** | Yes |
 | **How to obtain** | Create a local database: `createdb carbonledger`. Then set `<password>` to the value of `POSTGRES_PASSWORD`. For production, use a managed service (AWS RDS, Supabase, Neon). |
 
@@ -902,13 +903,13 @@ Redis is used by the backend's BullMQ job queue for certificate generation, IPFS
 
 ---
 
-### `ALLOWED_ORIGINS`
+### `CORS_ORIGINS`
 
 | Property | Value |
 |----------|-------|
 | **Description** | Comma-separated list of origins allowed by the CORS policy. The backend rejects requests from any origin not in this list. |
 | **Type** | comma-separated URLs |
-| **Example** | `ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001,https://app.carbonledger.com` |
+| **Example** | `CORS_ORIGINS=http://localhost:3000,http://localhost:3001,https://app.carbonledger.com` |
 | **Required** | Yes |
 
 ---
