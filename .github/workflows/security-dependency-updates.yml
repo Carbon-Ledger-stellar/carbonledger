@@ -1,0 +1,48 @@
+name: Security-Only Dependency Auto-Merge
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  security-dependency-merge:
+    name: Verify & Auto-Merge Security Update
+    runs-on: ubuntu-latest
+    if: >
+      (github.actor == 'renovate[bot]' || github.actor == 'dependabot[bot]') &&
+      contains(github.event.pull_request.labels.*.name, 'security')
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify backend audit & tests
+        working-directory: backend
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm test -- --passWithNoTests
+
+      - name: Verify frontend audit & tests
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm test -- --passWithNoTests --watchAll=false
+
+      - name: Approve and merge security PR immediately
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr review "${{ github.event.pull_request.html_url }}" --approve \
+            --body "Automated approval for verified security-only dependency update."
+          gh pr merge --auto --squash "${{ github.event.pull_request.html_url }}"

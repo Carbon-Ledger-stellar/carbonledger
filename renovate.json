@@ -3,11 +3,61 @@
   "extends": [
     "config:recommended"
   ],
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "prConcurrentLimit": 10,
+  "labels": [
+    "dependencies"
+  ],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "automerge": true,
+    "automergeType": "pr",
+    "platformAutomerge": true,
+    "labels": [
+      "security",
+      "dependencies"
+    ]
+  },
   "docker": {
     "enabled": true,
     "pinDigests": true
   },
   "packageRules": [
+    {
+      "description": "Automerge npm patch updates once CI passes",
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true,
+      "labels": [
+        "dependencies",
+        "patch"
+      ]
+    },
+    {
+      "description": "Require human review for minor and major dependency updates",
+      "matchDatasources": [
+        "npm",
+        "cargo",
+        "pypi"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "automerge": false,
+      "labels": [
+        "dependencies",
+        "needs-review"
+      ]
+    },
     {
       "matchDatasources": [
         "docker"

@@ -3,7 +3,8 @@
   "private": true,
   "description": "Post-deployment smoke test suite for CarbonLedger",
   "scripts": {
-    "smoke": "npm run smoke:backend && npm run smoke:db && npm run smoke:mint-retire && npm run smoke:audit-trail && npm run smoke:contracts && npm run smoke:frontend",
+    "smoke": "npm run smoke:backend && npm run smoke:db && npm run smoke:mint-retire && npm run smoke:audit-trail && npm run smoke:contracts && npm run smoke:production && npm run smoke:frontend",
+    "smoke:production": "jest --config jest.smoke.json --testPathPattern='smoke-production' --forceExit",
     "smoke:backend": "jest --config jest.smoke.json --testPathPattern='smoke-backend' --forceExit",
     "smoke:contracts": "jest --config jest.smoke.json --testPathPattern='smoke-contracts' --forceExit",
     "smoke:frontend": "npx playwright test --config playwright.smoke.config.ts",
