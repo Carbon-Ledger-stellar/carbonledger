@@ -405,3 +405,50 @@ jobs:
       - name: Verify deployment
         run: |
           curl -f https://carbonledger.com/health || exit 1
+
+  smoke-production:
+    name: Post-Deploy Production Smoke Tests
+    runs-on: ubuntu-latest
+    needs: deploy-production
+    environment: production
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: smoke-tests/package-lock.json
+
+      - name: Install smoke test dependencies
+        working-directory: smoke-tests
+        run: npm ci
+
+      - name: Run production smoke tests
+        working-directory: smoke-tests
+        env:
+          SMOKE_API_URL: ${{ vars.PRODUCTION_API_URL || 'https://carbonledger.com/api/v1' }}
+          SMOKE_API_RAW_URL: ${{ vars.PRODUCTION_API_RAW_URL || 'https://carbonledger.com' }}
+          SMOKE_FRONTEND_URL: ${{ vars.PRODUCTION_FRONTEND_URL || 'https://carbonledger.com' }}
+        run: npm run smoke:production
+
+      - name: Alert and optionally roll back on smoke failure
+        if: failure()
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          AUTO_ROLLBACK: ${{ vars.AUTO_ROLLBACK_ON_SMOKE_FAILURE || 'false' }}
+        run: |
+          echo "::error::Production smoke tests failed after deploy (${{ github.sha }})."
+          if [ -n "${ALERT_WEBHOOK_URL}" ]; then
+            curl -sf -X POST "${ALERT_WEBHOOK_URL}" \
+              -H 'Content-Type: application/json' \
+              -d "{\"text\":\"ALERT: CarbonLedger production smoke tests failed for ${GITHUB_SHA}\"}" || true
+          fi
+          if [ "${AUTO_ROLLBACK}" = "true" ]; then
+            echo "AUTO_ROLLBACK_ON_SMOKE_FAILURE is enabled — triggering rollback."
+            bash scripts/rollback.sh production
+          fi
+          exit 1

@@ -1,7 +1,7 @@
 {
   "displayName": "smoke-tests",
   "testEnvironment": "node",
-  "testRegex": "smoke-(backend|contracts|mint-retire|audit-trail|db)\\.test\\.ts$",
+  "testRegex": "smoke-(backend|contracts|mint-retire|audit-trail|db|production)\\.test\\.ts$",
   "transform": {
     "^.+\\.ts$": ["ts-jest", { "diagnostics": false }]
   },
