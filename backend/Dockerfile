@@ -51,7 +51,7 @@ COPY --from=builder --chown=nodejs:nodejs /app/node_modules/.prisma ./node_modul
 COPY --from=builder --chown=nodejs:nodejs /app/prisma        ./prisma
 COPY --chown=nodejs:nodejs package*.json ./
 
-USER nodejs
+USER 1001:1001
 EXPOSE 3001
 
 # Use tini-compatible node startup to properly handle signals
