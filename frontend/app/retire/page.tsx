@@ -43,7 +43,7 @@ interface ValidationErrors {
 const VALIDATION_LIMITS = {
   beneficiary: { min: 1, max: 100 },
   reason: { min: 1, max: 500 },
-  amount: { min: 0.01, max: Number.MAX_SAFE_INTEGER },
+  amount: { min: 1, max: Number.MAX_SAFE_INTEGER },
 } as const;
 
 // ── Validation helpers ────────────────────────────────────────────────────────
@@ -71,9 +71,10 @@ function validateAmount(
   t: Translator,
   userBalance?: number,
 ): string | undefined {
+  if (!Number.isFinite(value) || !Number.isInteger(value))
+    return "Quantity must be a whole number";
   if (value < VALIDATION_LIMITS.amount.min)
     return t("amountTooSmall", { min: VALIDATION_LIMITS.amount.min });
-  if (!Number.isInteger(value * 100)) return t("amountTooPrecise");
   if (userBalance !== undefined && value > userBalance)
     return t("amountExceedsBalance", { balance: userBalance });
   return undefined;
@@ -232,9 +233,16 @@ function RetirePageContent() {
         reason: validateReason(reason, t),
       }));
     } else if (field === "amount") {
+      // Visually correct fractional input on blur
+      const corrected = Number.isFinite(amount)
+        ? Math.max(VALIDATION_LIMITS.amount.min, Math.trunc(amount))
+        : VALIDATION_LIMITS.amount.min;
+      if (corrected !== amount) {
+        setAmount(corrected);
+      }
       setValidationErrors((prev) => ({
         ...prev,
-        amount: validateAmount(amount, t),
+        amount: validateAmount(corrected, t),
       }));
     }
   };
@@ -249,9 +257,10 @@ function RetirePageContent() {
 
   const handleAmountChange = (value: number) => {
     setAmount(value);
-    if (touched.amount) {
-      setValidationErrors((prev) => ({ ...prev, amount: undefined }));
-    }
+    setValidationErrors((prev) => ({
+      ...prev,
+      amount: validateAmount(value, t),
+    }));
   };
 
   // ── Show preview (validate first) ────────────────────────────────────────────
@@ -401,15 +410,14 @@ function RetirePageContent() {
                 </label>
                 <input
                   type="number"
-                  inputMode="decimal"
-                  min={0.01}
-                  step={0.01}
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
                   value={amount}
                   onChange={(e) => {
-                    const v = parseFloat(
-                      parseFloat(e.target.value).toFixed(2),
-                    );
-                    handleAmountChange(Math.max(0.01, v || 0.01));
+                    const raw = e.target.value;
+                    const v = raw === "" ? NaN : Number(raw);
+                    handleAmountChange(v);
                   }}
                   onBlur={() => handleBlur("amount")}
                   style={showAmountError ? inputErrorStyle : inputStyle}
