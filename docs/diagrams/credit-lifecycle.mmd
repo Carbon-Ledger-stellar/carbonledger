@@ -1,0 +1,34 @@
+%% Carbon credit lifecycle state machine.
+%% Source of truth for the diagram in docs/CREDIT_LIFECYCLE.md and for
+%% docs/diagrams/credit-lifecycle.svg. After editing, regenerate the SVG with:
+%%   npx -y @mermaid-js/mermaid-cli@11 -i docs/diagrams/credit-lifecycle.mmd -o docs/diagrams/credit-lifecycle.svg -b white
+%% and paste the same diagram body into the ```mermaid block in CREDIT_LIFECYCLE.md.
+%% Edge label format: "Actor — condition"
+stateDiagram-v2
+    direction TB
+
+    [*] --> PENDING_VERIFICATION: Project owner — registers project, submits reduction evidence
+
+    PENDING_VERIFICATION --> VERIFIED: Verifier — approves verification report
+    PENDING_VERIFICATION --> INVALID: Verifier — rejects verification report
+
+    VERIFIED --> MINTED: Admin — POST /credits/mint, mint tx confirmed on-chain
+    MINTED --> ACTIVE: Indexer — (c_ledger, minted) event, balance allocated
+    MINTED --> INVALID: System — allocation fails or oracle mismatch
+
+    ACTIVE --> TRANSFERRED: Holder — transfer or sale, sufficient balance
+    TRANSFERRED --> ACTIVE: New holder — credits received and held
+
+    ACTIVE --> RETIRED: Holder (corporation/admin) — retire_credits, holder auth, balance ≥ amount, not paused
+    TRANSFERRED --> RETIRED: Holder (corporation/admin) — retire_credits, holder auth, balance ≥ amount, not paused
+
+    ACTIVE --> INVALID: Admin — fraud detected or override
+    TRANSFERRED --> INVALID: Admin — fraud detected or override
+
+    RETIRED --> [*]: (c_ledger, retired) event indexed, certificate issued
+    INVALID --> [*]
+
+    note right of RETIRED
+        Terminal and irreversible: credits are burned
+        and removed from circulation.
+    end note
