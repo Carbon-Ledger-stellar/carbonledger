@@ -937,6 +937,8 @@ Recommended backoff strategy: Wait `Retry-After` seconds before retrying.
 
 List endpoints support cursor-based and offset-based pagination:
 
+> **GraphQL:** for cursor pagination over the GraphQL API (`/api/v1/graphql`), including JavaScript and Python examples, see [GraphQL API: Pagination](../../docs/GRAPHQL_API.md#pagination).
+
 **Offset pagination** (simpler, less efficient for large datasets):
 ```
 GET /api/v1/credits?page=2&limit=50
