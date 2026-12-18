@@ -262,6 +262,9 @@ Access Grafana at `http://localhost:3200` (admin/admin)
    - Contract call duration
    - API response times
 
+5. **Service Metrics** (Prometheus): contract calls, DB pool, rate limiting, oracle and indexer.
+   See [Prometheus Metrics Reference](#grafana-service-metrics-dashboard).
+
 ### Creating Custom Dashboards
 
 1. Visit Grafana: `http://localhost:3200`
@@ -273,6 +276,129 @@ Access Grafana at `http://localhost:3200` (admin/admin)
 {service="carbonledger-backend"} | json | trace_id="550e8400-e29b-41d4-a716-446655440000"
 {service="carbonledger-backend"} | json | status="failed" | stats count() by level
 ```
+
+## Prometheus Metrics Reference
+
+This section lists every custom Prometheus metric that CarbonLedger services emit, so you don't need to grep the source. Default runtime metrics (`process_*`, `nodejs_*`, `python_*`) are not listed.
+
+### Scrape endpoints
+
+| Service | Endpoint | Defined in |
+|---------|----------|-----------|
+| Backend (NestJS) | `GET /metrics` on the API port (default `3001`), Prometheus text format, no auth | `backend/src/main.ts`, `backend/src/common/metrics.registry.ts` |
+| Indexer | `GET /metrics` on the indexer port (default `4000`) | `indexer/src/api/routes.ts`, `indexer/src/api/rate-limit-middleware.ts` |
+| Oracle (Python) | `:8000/metrics` once `start_metrics_server()` is called | `oracle/oracle_logger.py`, `oracle/utils/dlq_service.py` |
+
+### Naming convention
+
+New metrics must follow the [Prometheus naming guidelines](https://prometheus.io/docs/practices/naming/):
+
+1. **`<component>_<what>_<unit>`**, in `snake_case`. Prefix with the component (`oracle_`, `indexer_`, `db_pool_`, `rate_limit_`). Backend business metrics may omit the prefix (for example `contract_calls_total`).
+2. **Counters end in `_total`.** Gauges and histograms never do.
+3. **Units are base units in the name:** `_seconds`, `_bytes`, `_ratio`. Durations are histograms in seconds. The legacy gauges `db_pool_timeout_ms`, `db_pool_avg_wait_ms` and `db_pool_idle_timeout_ms` predate this rule; keep their names for dashboard compatibility, but don't copy the pattern.
+4. **Labels have bounded cardinality.** Use small, known sets (`status`, `tier`, `type`, `entity`). Never use user IDs, wallet addresses, tx hashes or request paths with IDs as label values.
+5. **Status labels use `success` / `error`** (oracle uses `success` / `failed`; keep each family consistent).
+6. **Document every new metric in the tables below in the same PR**, and add a panel to `logging/grafana/dashboards/service-metrics.json` if it is a key signal.
+
+### Backend metrics
+
+| Name | Type | Labels | Description |
+|------|------|--------|-------------|
+| `contract_calls_total` | counter | `contract` = `primary`\|`canary`, `status` = `success`\|`error` | Soroban contract calls by routing target (canary rollout) and outcome |
+| `db_pool_max` | gauge | — | Configured maximum connections in the Prisma pool |
+| `db_pool_timeout_ms` | gauge | — | Milliseconds before pool exhaustion throws `P2024` |
+| `db_pool_connect_timeout_s` | gauge | — | Seconds before a new TCP connection is abandoned |
+| `db_pool_active_queries` | gauge | — | In-flight database queries right now |
+| `db_pool_total_queries_total` | counter | — | Cumulative database queries since process start |
+| `db_pool_timeout_errors_total` | counter | — | Cumulative `P2024` pool-exhaustion errors since process start |
+| `db_pool_utilization` | gauge | — | `db_pool_active_queries / db_pool_max` (0–1) |
+| `db_pool_idle_connections` | gauge | — | Estimated idle pool connections (`pool_max - active_queries`) |
+| `db_pool_avg_wait_ms` | gauge | — | Rolling average query wait time over the last 100 queries (ms) |
+| `db_pool_idle_timeout_ms` | gauge | — | Configured idle-connection timeout (ms) |
+| `db_pool_size_limit` | gauge | — | Hard cap allowed for `db_pool_max` (20) |
+| `rate_limit_hits_total` | counter | `tier` = `unauthenticated`\|`authenticated`\|`financial` | Requests that passed rate limiting |
+| `rate_limit_blocked_total` | counter | `tier` = `unauthenticated`\|`authenticated`\|`financial` | Requests rejected with HTTP 429 |
+| `reconciliation_mismatch_count` | gauge | `entity` | Mismatches between DB and chain in the last reconciliation run ⚠️ |
+| `reconciliation_mismatch_total` | counter | `entity` | Cumulative DB/chain mismatches ⚠️ |
+
+> ⚠️ `reconciliation_mismatch_*` are defined in `backend/src/metrics/metrics.service.ts` on a separate
+> `prom-client` registry that `/metrics` does not serve yet. The `ReconciliationMismatchDetected`
+> alert in `monitoring/prometheus/alerts.yml` won't fire until that registry is exposed.
+
+### Oracle metrics
+
+| Name | Type | Labels | Description |
+|------|------|--------|-------------|
+| `oracle_transactions_total` | counter | `type` = `price_update`\|`verification`, `status` | Transactions submitted to Soroban |
+| `oracle_transaction_duration_seconds` | histogram | `type` | Submission duration (`_bucket`, `_sum`, `_count` series) |
+| `oracle_dlq_depth` | gauge | `queue_type` (e.g. `oracle`) | Messages currently in the dead-letter queue |
+| `oracle_dlq_processed_total` | counter | `status` = `success`\|`failed` | DLQ entries processed |
+| `oracle_dlq_submissions_total` | counter | `status` = `success`\|`retry`\|`failed` | Submissions routed through the DLQ |
+| `oracle_errors_total` | counter | `type` = `network`\|`timeout`\|`contract`\|`unknown` | Oracle errors by category |
+
+> `oracle_last_submission_timestamp_seconds` is referenced by the `OracleHeartbeatMissing` alert
+> (`monitoring/prometheus/alerts/oracle-heartbeat.yml`) but no service emits it yet. The
+> `OracleHeartbeatMetricAbsent` alert covers that case.
+
+### Indexer metrics
+
+| Name | Type | Labels | Description |
+|------|------|--------|-------------|
+| `indexer_rate_limited_requests_total` | counter | `tier` = `anonymous`\|`api_key` | Requests rejected by the indexer rate limiter |
+| `indexer_blocked_ip_events_total` | counter | — | Automatic IP block events |
+
+### Example PromQL queries
+
+```promql
+# Soroban call error ratio per routing target (alert if > 5% for 10m)
+sum by (contract) (rate(contract_calls_total{status="error"}[5m]))
+  / sum by (contract) (rate(contract_calls_total[5m]))
+
+# Canary vs primary error-rate delta (used for canary rollback decisions)
+(sum(rate(contract_calls_total{contract="canary",status="error"}[10m])) / sum(rate(contract_calls_total{contract="canary"}[10m])))
+  - (sum(rate(contract_calls_total{contract="primary",status="error"}[10m])) / sum(rate(contract_calls_total{contract="primary"}[10m])))
+
+# DB pool saturation (alert if > 0.8 for 5m)
+max_over_time(db_pool_utilization[5m])
+
+# Pool-exhaustion errors in the last 15 minutes
+increase(db_pool_timeout_errors_total[15m])
+
+# Average query wait time
+db_pool_avg_wait_ms
+
+# Share of requests blocked by rate limiting, per tier
+sum by (tier) (rate(rate_limit_blocked_total[5m]))
+  / (sum by (tier) (rate(rate_limit_hits_total[5m])) + sum by (tier) (rate(rate_limit_blocked_total[5m])))
+
+# Reconciliation mismatches by entity
+max by (entity) (reconciliation_mismatch_count)
+
+# Oracle submission failure ratio by type
+sum by (type) (rate(oracle_transactions_total{status!="success"}[15m]))
+  / sum by (type) (rate(oracle_transactions_total[15m]))
+
+# Oracle p95 submission latency
+histogram_quantile(0.95, sum by (le, type) (rate(oracle_transaction_duration_seconds_bucket[5m])))
+
+# Oracle DLQ backlog
+max by (queue_type) (oracle_dlq_depth)
+
+# Oracle errors per minute by category
+sum by (type) (rate(oracle_errors_total[5m])) * 60
+
+# Indexer rate-limit rejections and IP blocks
+sum by (tier) (rate(indexer_rate_limited_requests_total[5m]))
+increase(indexer_blocked_ip_events_total[1h])
+```
+
+### Grafana service metrics dashboard
+
+The dashboard `logging/grafana/dashboards/service-metrics.json` (title **CarbonLedger — Service Metrics**, uid `carbonledger-metrics`) is provisioned automatically. It plots the metrics above with the PromQL queries shown, using the `Prometheus` datasource (uid `prometheus`).
+
+![CarbonLedger — Service Metrics Grafana dashboard](./assets/grafana-service-metrics.png)
+
+_Screenshot taken with Grafana 10.4 and Prometheus 2.53 scraping a sample exporter that emits the metric names and labels above. Values are illustrative._
 
 ## Tracking Metrics
 

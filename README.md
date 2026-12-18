@@ -557,7 +557,7 @@ If you prefer Docker (still requires Rust toolchain for contract development):
 cp .env.example .env
 
 # Start all services (PostgreSQL, Redis, Backend, Frontend, Oracle)
-docker-compose up --build
+docker compose up --build
 
 # Services will be available at:
 # - Frontend: http://localhost:3000
@@ -646,7 +646,7 @@ Install [Freighter wallet](https://freighter.app) and switch to **Testnet**.
 The complete development stack can be started with a single command:
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 This starts all services:

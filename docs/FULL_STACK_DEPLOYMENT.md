@@ -9,6 +9,76 @@ This guide covers the deployment of the complete CarbonLedger stack for both tes
 - Nginx
 - PostgreSQL database
 - Stellar CLI installed
+- For container deployments: Docker Engine 24.0+ with the Docker Compose v2 plugin (v2.20+); see [Section 0](#0-container-deployment-with-docker-compose)
+
+---
+
+## 0. Container Deployment with Docker Compose
+
+As an alternative to the bare-metal PM2/systemd setup below, the whole stack can run
+in containers. All compose files in this repository follow the
+[Compose Specification](https://compose-spec.io/) and are run with the **Docker Compose v2
+CLI** (`docker compose`, with a space). The legacy Python `docker-compose` v1 binary is not
+supported.
+
+### Minimum versions
+
+| Component | Minimum | Check with |
+|-----------|---------|------------|
+| Docker Engine | 24.0 | `docker version --format '{{.Server.Version}}'` |
+| Docker Compose plugin | v2.20 | `docker compose version` |
+
+The commands below were tested with Docker Engine 29.9 and Docker Compose v5.6.
+
+### Compose Specification notes
+
+- **No top-level `version:` key.** The Compose Specification ignores it, and Compose v2 prints
+  a `version is obsolete` warning when it is there. Do not add it back to new files.
+- **`deploy.resources` is supported.** Compose v2 applies `deploy.resources.limits` and
+  `deploy.resources.reservations` (used by the `x-resources-*` anchors in
+  `docker-compose.yml`) to single-host containers.
+- **Swarm-only keys are not used.** `deploy.replicas`, `deploy.placement`,
+  `deploy.update_config`, `deploy.rollback_config`, `deploy.restart_policy` and
+  `deploy.mode` only take effect with `docker stack deploy`. Use the service-level
+  `restart:` key for restart behaviour instead. See [SWARM_DEPLOYMENT.md](./SWARM_DEPLOYMENT.md)
+  if you need to run on Docker Swarm.
+
+### Compose files
+
+| File | Purpose | Command |
+|------|---------|---------|
+| `docker-compose.yml` | Full local/testnet stack (Postgres, Redis HA, backend, frontend, oracles, observability) | `docker compose up -d` |
+| `docker-compose.staging.yml` | Staging overrides merged on top of the base file | `docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d` |
+| `docker-compose.testnet.yml` | Standalone testnet stack | `docker compose -f docker-compose.testnet.yml up -d` |
+| `docker-compose.prod.yml` | Minimal production stack | `docker compose -f docker-compose.prod.yml up -d` |
+| `docker-compose.monitoring.yml` | ELK + Jaeger monitoring add-on | `docker compose -f docker-compose.monitoring.yml up -d` |
+
+### Validate, start and operate
+
+```bash
+# Validate the resolved configuration (fails on schema errors)
+docker compose -f docker-compose.yml -f docker-compose.staging.yml config --quiet
+
+# Build images and start in the background
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+
+# Check status and follow logs
+docker compose ps
+docker compose logs -f backend
+
+# Apply an updated image for one service without touching the others
+docker compose up -d --no-deps --build backend
+
+# Stop the stack (add -v to also delete named volumes; this destroys data)
+docker compose down
+```
+
+### Container rollback
+
+```bash
+git checkout previous_release_tag
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+```
 
 ---
 
