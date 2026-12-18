@@ -1,0 +1,17 @@
+# Configuration for lychee, used by .github/workflows/docs-link-check.yml
+
+max_retries = 3
+retry_wait_time = 5
+timeout = 30
+max_concurrency = 4
+
+# 403/429: some standards bodies (e.g. verra.org) sit behind bot protection
+# that rejects CI requests even though the page exists for human readers.
+accept = ["200..=299", "403", "429"]
+
+# Placeholder and internal hostnames used in examples.
+exclude = [
+  "^https?://(www\\.)?example\\.com",
+  "^https?://([a-z0-9-]+\\.)?carbonledger\\.io",
+  "^https?://localhost",
+]

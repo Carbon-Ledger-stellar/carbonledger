@@ -1,8 +1,8 @@
 # Disaster Recovery Plan
 
-**Version:** 1.0  
-**Last Updated:** August 28, 2026  
-**Status:** Active
+**Version:** 1.1  
+**Last Updated:** December 18, 2026  
+**Status:** Active (RTO/RPO targets pending stakeholder sign-off; see [§2.5](#25-target-review-and-approval))
 
 ---
 
@@ -11,9 +11,9 @@
 This document defines the Disaster Recovery (DR) procedures, Recovery Time Objective (RTO), and Recovery Point Objective (RPO) targets for the Carbon Ledger platform. The plan ensures business continuity with minimal service disruption and data loss in case of catastrophic infrastructure or data failures.
 
 ### Key Targets
-- **RTO (Recovery Time Objective):** < 1 hour
-- **RPO (Recovery Point Objective):** < 30 minutes
-- **Annual Failure Test:** Quarterly
+- **RTO (Recovery Time Objective):** < 1 hour (full system), with per-component targets in [§2.1](#21-rtorpo-by-component)
+- **RPO (Recovery Point Objective):** < 30 minutes (transactional data), with per-component targets in [§2.1](#21-rtorpo-by-component)
+- **DR Test Cadence:** Quarterly, including one annual full production simulation (see [§6](#annual-dr-test-schedule-2027))
 - **Target Availability:** 99.5% (uptime-based)
 
 ---
@@ -40,21 +40,68 @@ This document defines the Disaster Recovery (DR) procedures, Recovery Time Objec
 
 ## 2. Recovery Time Objective (RTO) & Recovery Point Objective (RPO)
 
-### RTO/RPO by Component
+### Definitions
 
-| Component | RTO | RPO | Strategy |
-|-----------|-----|-----|----------|
-| PostgreSQL Database | 15 minutes | 5 minutes | PITR backups, WAL archiving |
-| Redis Cache | 2 minutes | None (non-critical) | Warm-up on demand |
-| API Backend | 10 minutes | N/A | Blue-green deployment |
-| Frontend | 5 minutes | N/A | CDN failover |
-| DNS/Routing | 5 minutes | N/A | Failover configuration |
-| Stellar Account Keys | 30 minutes | None | Secure vault recovery |
-| IPFS Data | 30 minutes | < 1 hour | Pinning service with replication |
+- **RTO (Recovery Time Objective):** the longest a component may be unavailable, counted from when the failure is detected to when the component serves traffic and passes its validation checklist.
+- **RPO (Recovery Point Objective):** the most data, measured in time before the failure, that may be lost when the component is recovered.
+- **N/A:** the component holds no state of its own. It is rebuilt from source control, container images or another component, so there is nothing to lose.
 
-### Aggregate RTO/RPO
+### 2.1 RTO/RPO by Component
+
+| Component | Tier | RTO | RPO | Source of truth / strategy |
+|-----------|------|-----|-----|----------------------------|
+| PostgreSQL Database | 1 (critical) | 15 minutes | 5 minutes | Streaming replica + PITR from WAL archive (`archive_timeout = 300`) |
+| API Backend (NestJS) | 1 (critical) | 10 minutes | N/A (stateless) | 3+ replicas behind load balancer; blue-green redeploy from GHCR image |
+| DNS/Routing | 1 (critical) | 5 minutes | N/A | Pre-configured failover records |
+| Stellar signing keys | 1 (critical) | 30 minutes | None (0): no key loss tolerated | Pre-generated backup signer in secure vault |
+| Soroban contracts / on-chain state | 1 (critical) | N/A: hosted by the Stellar network | 0: the ledger is the system of record | Read back from Stellar RPC/Horizon after recovery |
+| Frontend (Next.js) | 2 (high) | 5 minutes | N/A (static build) | CDN failover to secondary edge/origin |
+| Async job queue (Bull on Redis) | 2 (high) | 15 minutes | 1 hour | Hourly Redis RDB snapshot; jobs that are lost or stuck are re-enqueued from DB state |
+| IPFS documents/certificates | 2 (high) | 30 minutes | < 1 hour | 3× multi-provider pinning; re-pin from any provider |
+| Oracle service (Python) | 3 (medium) | 30 minutes | N/A (re-syncs from source feeds) | Redeploy and run catch-up sync |
+| Redis cache / sessions / rate limits | 3 (medium) | 2 minutes | None required (cache is rebuilt) | Warm-up on demand; users re-authenticate |
+
+### 2.2 Aggregate RTO/RPO
 - **Database Recovery:** 15 min (RTO) + 5 min (RPO)
-- **Full System Recovery:** < 1 hour (RTO) with < 30 min data loss (RPO)
+- **Full System Recovery:** < 1 hour (RTO) with < 30 min data loss (RPO) for transactional data (PostgreSQL, on-chain state)
+- The IPFS and job-queue RPOs (< 1 hour) apply to asynchronous data. Both can be rebuilt from PostgreSQL and on-chain records, so they do not count against the aggregate RPO.
+
+### 2.3 How Each Target Is Achieved
+
+Each target is backed by a procedure in this plan, a runbook step, and a DR test that measures it.
+
+| Component | RTO achieved by | RPO achieved by | Runbook | Verified by test |
+|-----------|-----------------|-----------------|---------|------------------|
+| PostgreSQL | Automatic replica promotion after 2 min of failed health checks ([§4.1](#41-database-failover)) | WAL archived at least every 5 min; streaming replication; PITR ([§3.1–3.2](#32-backup-procedures)) | [Database Failover](FAILOVER_RUNBOOKS.md#database-failover) | Q1 Database Failover, Q3 PITR |
+| API Backend | Load balancer drops unhealthy pods after 3 failed checks in 30 s; auto-restart ([§4.3](#43-api-backend-failover)) | N/A | [API Backend Recovery](FAILOVER_RUNBOOKS.md#api-backend-recovery) | Q2 Full System Failover |
+| DNS/Routing | Pre-staged failover records ([§4.4](#44-frontend-failover)) | N/A | [Network Failover](FAILOVER_RUNBOOKS.md#network-failover) | Q4 Full Production Simulation |
+| Stellar signing keys | Switch to pre-generated backup signer; revoke compromised key ([§4.5](#45-stellar-accountkey-failover)) | Backup key held in a separate vault, never in production | [Stellar Account Recovery](FAILOVER_RUNBOOKS.md#stellar-account-recovery) | Q4 Full Production Simulation |
+| Soroban contracts | No action: the Stellar network stays up independently | Ledger is authoritative; DB reconciled against chain | [Post-Failover Actions](FAILOVER_RUNBOOKS.md#post-failover-actions) | Q4 Full Production Simulation |
+| Frontend | Automatic CDN reroute, or DNS swap to secondary CDN ([§4.4](#44-frontend-failover)) | N/A | [Frontend Failover](FAILOVER_RUNBOOKS.md#frontend-failover) | Q2 Full System Failover |
+| Async job queue | Redis failover ([§4.2](#42-redis-failover)), then workers restart | Hourly RDB snapshot ([§3](#redis-backups)); re-enqueue from DB | [Redis Cache Failover](FAILOVER_RUNBOOKS.md#redis-cache-failover) | Q2 Full System Failover |
+| IPFS | Fetch from any of 3+ pinning providers | Pin on upload to 3 providers ([§3](#ipfscertificate-backups)) | [Post-Failover Actions](FAILOVER_RUNBOOKS.md#post-failover-actions) | Q4 Full Production Simulation |
+| Oracle service | Redeploy container from GHCR | N/A: catch-up sync from source feeds | [API Backend Recovery](FAILOVER_RUNBOOKS.md#api-backend-recovery) (same container procedure) | Q4 Full Production Simulation |
+| Redis cache | Sentinel promotion ([§4.2](#42-redis-failover)) | None required | [Redis Cache Failover](FAILOVER_RUNBOOKS.md#redis-cache-failover) | Q2 Full System Failover |
+
+### 2.4 When a Target Is Missed
+
+If a DR test or a real incident misses any target in §2.1:
+
+1. Record the miss in the test results report ([template](templates/DR_TEST_RESULTS_TEMPLATE.md)).
+2. Open an issue labelled `disaster-recovery` with the measured value and the cause.
+3. Either fix the procedure and re-test in the next backup window, or propose a revised target through §2.5.
+
+### 2.5 Target Review and Approval
+
+The RTO/RPO targets in §2.1 take effect once signed off by the stakeholders below. They are reviewed again every year, and whenever a DR test shows a target cannot be met.
+
+| Role | Responsibility | Name | Decision | Date |
+|------|----------------|------|----------|------|
+| SRE Lead (Document Owner) | Proposes targets; confirms they are achievable | | Pending | |
+| Engineering Manager | Confirms staffing and on-call can support the targets | | Pending | |
+| VP Engineering / CTO (Approver) | Accepts business risk of the targets | | Pending | |
+
+Approval is recorded by merging a PR that fills in this table, with the approver as a required reviewer.
 
 ---
 
@@ -406,6 +453,19 @@ Prevention: [Action items]
 - Communication and coordination drills
 - Annual comprehensive audit
 
+### Annual DR Test Schedule (2027)
+
+Full procedures, scope and pass/fail criteria are in [DR_TESTING_SCHEDULE.md](DR_TESTING_SCHEDULE.md). Recurring calendar events are in [`dr-testing-calendar.ics`](dr-testing-calendar.ics).
+
+| Quarter | Test | Primary Date | Backup Date | Targets Verified |
+|---------|------|--------------|-------------|------------------|
+| Q1 | Database Failover | Jan 14, 2027 | Jan 21, 2027 | PostgreSQL RTO 15 min / RPO 5 min |
+| Q2 | Full System Failover | Apr 8, 2027 | Apr 15, 2027 | API, Frontend, Redis, job-queue RTOs; aggregate RTO < 1 h |
+| Q3 | Data Integrity & PITR | Jul 8, 2027 | Jul 15, 2027 | PostgreSQL RPO; PITR restore < 45 min |
+| Q4 | Full Production Simulation (annual) | Oct 14, 2027 | Oct 21, 2027 | All §2.1 targets; aggregate RTO < 1 h, RPO < 30 min |
+
+Annual review of this plan and its targets: **November 18, 2027**.
+
 ### Test Execution Procedure
 
 1. **Pre-Test Checklist**
@@ -524,6 +584,8 @@ Monitor the following metrics in real-time:
 | Document Owner | [SRE Lead] | | [Date] |
 | Technical Review | [Database Admin] | | [Date] |
 | Management Approval | [VP Engineering] | | [Date] |
+
+RTO/RPO target approval is tracked separately in [§2.5](#25-target-review-and-approval).
 
 ---
 
