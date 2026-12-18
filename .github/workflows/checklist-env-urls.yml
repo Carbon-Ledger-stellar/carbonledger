@@ -1,0 +1,40 @@
+name: Checklist Environment URLs
+
+# Fails if a deployment checklist references a decommissioned environment
+# (e.g. staging-v1) or a carbonledger host that is not registered in
+# .github/environments/*.yml. See scripts/check_checklist_env_urls.py.
+#
+# The live reachability check (--live) is not run here because the staging
+# hosts are not guaranteed to resolve from GitHub-hosted runners; operators run
+# it from the staging network as part of docs/DEPLOYMENT_CHECKLIST.md.
+
+on:
+  pull_request:
+    paths:
+      - 'docs/DEPLOYMENT_CHECKLIST.md'
+      - '.github/ISSUE_TEMPLATE/release-checklist.md'
+      - '.github/environments/**'
+      - 'scripts/check_checklist_env_urls.py'
+      - '.github/workflows/checklist-env-urls.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/DEPLOYMENT_CHECKLIST.md'
+      - '.github/ISSUE_TEMPLATE/release-checklist.md'
+      - '.github/environments/**'
+      - 'scripts/check_checklist_env_urls.py'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate checklist environment URLs
+        run: python3 scripts/check_checklist_env_urls.py

@@ -3,6 +3,7 @@
 # Usage: ./restore-db.sh [--backup-key s3://bucket/path/to/backup.dump] [--target-db db_name] [--verify-only]
 # Required env vars: DATABASE_URL, BACKUP_S3_BUCKET, AWS credentials
 # Optional env vars: RESTORE_WEBHOOK (Slack/Discord webhook URL)
+#                    RESTORE_DB_OWNER (role that owns the restored database; default: carbonledger)
 
 set -euo pipefail
 
@@ -12,6 +13,7 @@ RESTORE_LOG="/tmp/restore-${TIMESTAMP}.log"
 BACKUP_FILE="/tmp/carbonledger-restore-${TIMESTAMP}.dump"
 TARGET_DB="${TARGET_DB:-carbonledger}"
 VERIFY_ONLY="${VERIFY_ONLY:-false}"
+RESTORE_DB_OWNER="${RESTORE_DB_OWNER:-carbonledger}"
 BACKUP_KEY="${BACKUP_KEY:-}"
 LATEST_BACKUP_MODE="true"  # true = get latest backup, false = use BACKUP_KEY
 
@@ -140,22 +142,25 @@ RESTORE_START=$(date +%s)
 log_info "Preparing target database (dropping existing, creating fresh)..."
 if ! psql "${DATABASE_URL}" \
     -c "DROP DATABASE IF EXISTS \"${TARGET_DB}\" WITH (FORCE);" \
-    -c "CREATE DATABASE \"${TARGET_DB}\" WITH OWNER carbonledger;" \
+    -c "CREATE DATABASE \"${TARGET_DB}\" WITH OWNER \"${RESTORE_DB_OWNER}\";" \
     2>/dev/null; then
   alert "Failed to prepare target database ${TARGET_DB}"
   exit 1
 fi
 log_success "Target database prepared"
 
-# Update the database URL to use the target DB
-RESTORE_DB_URL="${DATABASE_URL%/*}/${TARGET_DB}"
+# Point the connection URL at the target DB, keeping credentials, host, port
+# and any query string (e.g. ?sslmode=require) from DATABASE_URL.
+DB_URL_BASE="${DATABASE_URL%%\?*}"
+DB_URL_QUERY=""
+[[ "${DATABASE_URL}" == *\?* ]] && DB_URL_QUERY="?${DATABASE_URL#*\?}"
+RESTORE_DB_URL="${DB_URL_BASE%/*}/${TARGET_DB}${DB_URL_QUERY}"
 
-# Restore
+# Restore. Connecting with the full URL (rather than a parsed host and a
+# hard-coded user) means port, password and SSL settings are honoured.
 log_info "Running pg_restore to restore database..."
 if ! pg_restore \
-    --host "$(echo "${RESTORE_DB_URL}" | sed -n 's/.*@\([^:/]*\).*/\1/p')" \
-    --username carbonledger \
-    --dbname "${TARGET_DB}" \
+    --dbname "${RESTORE_DB_URL}" \
     --no-password \
     --verbose \
     "${BACKUP_FILE}" 2>&1 | tee -a "${RESTORE_LOG}"; then
