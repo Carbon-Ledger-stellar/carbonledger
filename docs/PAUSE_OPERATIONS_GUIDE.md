@@ -1,7 +1,24 @@
 # Pause Operations Guide
 
 > **Audience:** Contract administrators with the designated admin keypair.  
-> **Status:** This guide documents the proposed pause mechanism. The pause feature is planned but not yet implemented — see [ISSUES.md](ISSUES.md) for implementation scope.
+> **Tested against:** `carbon_credit` and `carbon_marketplace` crate version `0.1.0` (on-chain `get_version` = `1`, no upgrades applied), source as of commit `a62b559` (2026-12-18). Every function name, argument and error code below was checked against `contracts/carbon_credit/src/lib.rs` and `contracts/carbon_marketplace/src/lib.rs`.  
+> **Re-verify before use:** run `scripts/test-pause-operations.sh abi` (offline) after any contract change, and confirm `get_version` on the live contract (see [Prerequisites](#prerequisites)). If the on-chain version is higher than `1`, check this guide against that release's ABI before following it.
+
+### ABI quick reference
+
+| Contract | Pause | Unpause | Read pause state | Wrong-admin error |
+|---|---|---|---|---|
+| `carbon_credit` | `pause_operations(admin: Address, until_timestamp: u64)`, time-boxed, max 72 h<br>`pause(admin: Address)`, indefinite | `unpause_operations(admin: Address)` or `unpause(admin: Address)` | `is_paused() -> bool`, `get_pause_state() -> bool` | `#7 UnauthorizedVerifier` |
+| `carbon_marketplace` | `pause_operations(admin: Address, until_timestamp: u64)`, time-boxed, max 72 h | `unpause_operations(admin: Address)` | *no getter*: probe with a simulated `delist_credits`, which fails with `#27 EmergencyPaused` while paused | `#7 UnauthorizedVerifier` |
+
+Things the v1 version of this guide got wrong:
+
+- `pause` and `unpause` take **no** `--reason` or `--note` argument. Every pause and unpause call needs `--admin <G... address>`, and the `PausedEvent.reason` field is always `None`. Record the reason in the incident channel.
+- `carbon_marketplace` has **no** `pause`, `unpause` or `is_paused`. It has only `pause_operations` and `unpause_operations`.
+- There is **no** `get_admin`. Use `has_role` on `carbon_credit` instead.
+- `until_timestamp` must satisfy `now < until_timestamp <= now + 259200` (72 h) in **ledger** time. Otherwise the call fails with `InvalidPauseWindow` (`#28` on credit, `#26` on marketplace).
+- `pause` on `carbon_credit` is **indefinite**: it never expires. The 72-hour expiry applies only to `pause_operations`. This guide uses `pause_operations` on both contracts so they expire together.
+- `upgrade_contract` refuses to run while a contract is paused (`EmergencyPaused`). To deploy a patched WASM, unpause first.
 
 ## Table of Contents
 
@@ -42,18 +59,29 @@ Pause the contract when you have confirmed evidence of an active security incide
 
 Before pausing, confirm you have:
 
-- [ ] The admin keypair (`ADMIN_SECRET_KEY`) available and unlocked.
-- [ ] The Stellar CLI installed and configured for the correct network.
+- [ ] The admin key loaded as a Stellar CLI identity (here named `admin`). `--source-account` accepts an identity name or an `S...` secret; `--admin` needs the `G...` public address.
+- [ ] The Stellar CLI installed and configured for the correct network (`testnet` or `mainnet`).
 - [ ] The deployed contract IDs (`CARBON_CREDIT_CONTRACT_ID`, `CARBON_MARKETPLACE_CONTRACT_ID`) from your `.env`.
 - [ ] An open incident channel (Slack, Discord, or equivalent) with UTC timestamps.
 - [ ] At least one other team member notified and standing by.
 
 ```bash
-# Verify your admin key is the correct one
-stellar keys ls
+export NETWORK=testnet                      # or mainnet
+export ADMIN=$(stellar keys address admin)  # G... address of the admin identity
+
 # Confirm network configuration
 stellar network ls
+
+# Confirm the identity holds the Admin role on carbon_credit (expected: true)
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no \
+  -- has_role --target $ADMIN --role Admin
+
+# Confirm the contract version this guide was tested against (expected: 1)
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID      --source-account admin --network $NETWORK --send=no -- get_version
+stellar contract invoke --id $CARBON_MARKETPLACE_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- get_version
 ```
+
+`carbon_marketplace` has no admin getter. Its admin is the address passed to `initialize`; check it against the deployment record.
 
 ---
 
@@ -70,89 +98,81 @@ date -u "+Incident opened: %Y-%m-%dT%H:%M:%SZ"
 
 Post in your incident channel: `[P0 STARTED] Contract pause initiated by <your-name> at <timestamp>. Reason: <one-line description>.`
 
-### 2 — Pause `carbon_credit`
+### 2 — Compute the pause expiry
+
+Both contracts accept at most 72 hours, measured from the **ledger** timestamp, which can lag wall-clock time by a few seconds. Use 71 hours to leave a margin:
+
+```bash
+export PAUSE_UNTIL=$(( $(date -u +%s) + 71*3600 ))
+date -u -d @$PAUSE_UNTIL "+Pause expires: %Y-%m-%dT%H:%M:%SZ"   # macOS: date -u -r $PAUSE_UNTIL
+```
+
+### 3 — Pause `carbon_credit`
 
 ```bash
 stellar contract invoke \
   --id $CARBON_CREDIT_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- pause \
-  --reason "Suspicious mint activity — serial range conflict detected"
+  --source-account admin \
+  --network $NETWORK \
+  -- pause_operations \
+  --admin $ADMIN \
+  --until_timestamp $PAUSE_UNTIL
 ```
 
-Expected output:
+On success the CLI prints the transaction hash and the function returns no value. Record the hash.
 
-```
-Transaction hash: abc123...
-Ledger: 54321099
-Status: SUCCESS
-```
+| Error | Meaning | Action |
+|---|---|---|
+| `Error(Contract, #7)` | `UnauthorizedVerifier`: the `--admin` address does not hold the `Admin` role | Re-run the `has_role` check. Do not try other keys until the correct admin address is confirmed. |
+| `Error(Contract, #28)` | `InvalidPauseWindow`: `until_timestamp` is in the past or more than 72 h ahead | Recompute `PAUSE_UNTIL` (step 2) |
+| `Error(Auth, InvalidAction)` | `--source-account` does not match `--admin` | Use the same identity for both |
 
-If the command fails with `UnauthorizedAdmin`, you are using the wrong keypair. Do not retry with a different key without confirming the correct admin address on-chain first:
+If the incident commander requires a pause with no expiry, use `-- pause --admin $ADMIN` instead. It stays in force until `unpause` or `unpause_operations` is called. Record that choice in the incident channel, because the expiry reminders below do not apply to it.
 
-```bash
-stellar contract invoke \
-  --id $CARBON_CREDIT_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- get_admin
-```
-
-### 3 — Pause `carbon_marketplace`
+### 4 — Pause `carbon_marketplace`
 
 ```bash
 stellar contract invoke \
   --id $CARBON_MARKETPLACE_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- pause \
-  --reason "Pausing marketplace in response to credit contract incident"
+  --source-account admin \
+  --network $NETWORK \
+  -- pause_operations \
+  --admin $ADMIN \
+  --until_timestamp $PAUSE_UNTIL
 ```
 
-### 4 — Verify both contracts are paused
+Errors are the same as in step 3, except that an invalid window is `#26` on this contract. The marketplace checks the admin against its stored `Admin` address, not the role table.
+
+### 5 — Verify both contracts are paused
 
 ```bash
-# Verify carbon_credit
-stellar contract invoke \
-  --id $CARBON_CREDIT_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- is_paused
+# carbon_credit: read-only getters
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- is_paused
+# Expected: true
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- get_pause_state
 # Expected: true
 
-# Verify carbon_marketplace
-stellar contract invoke \
-  --id $CARBON_MARKETPLACE_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- is_paused
-# Expected: true
+# carbon_marketplace: no getter. Simulate a pause-gated call (nothing is submitted).
+stellar contract invoke --id $CARBON_MARKETPLACE_CONTRACT_ID --source-account admin --network $NETWORK --send=no \
+  -- delist_credits --seller $ADMIN --listing_id pause-probe
+# Expected while paused:   Error(Contract, #27)   (EmergencyPaused)
+# Expected when unpaused:  Error(Contract, #10)   (ListingNotFound)
 ```
 
-### 5 — Confirm pause events on Horizon
+### 6 — Confirm pause events
+
+Both contracts emit an event with topics `("c_ledger", "paused")` and a `PausedEvent { admin, paused_at, reason: None }` body (see [Pause Events Reference](PAUSE_EVENTS.md)):
 
 ```bash
-# Check that ContractPaused events appear in the event stream
-curl "https://soroban-testnet.stellar.org" \
-  -X POST \
-  -H 'Content-Type: application/json' \
-  -d "{
-    \"jsonrpc\": \"2.0\",
-    \"id\": 1,
-    \"method\": \"getEvents\",
-    \"params\": {
-      \"startLedger\": <current_ledger - 10>,
-      \"filters\": [{
-        \"type\": \"contract\",
-        \"contractIds\": [\"$CARBON_CREDIT_CONTRACT_ID\"],
-        \"topics\": [[\"*\"],[\"$(stellar xdr encode --type SCSymbol --value contract_paused)\"]]
-      }]
-    }
-  }" | jq '.result.events[]'
+START=$(( $(stellar ledger latest --network $NETWORK --output json | jq .sequence) - 50 ))
+stellar events --network $NETWORK --start-ledger $START \
+  --id $CARBON_CREDIT_CONTRACT_ID --id $CARBON_MARKETPLACE_CONTRACT_ID \
+  --topic "c_ledger,paused" --output pretty
 ```
 
-### 6 — Stop the oracle services
+Expect one event per contract, each with `admin` equal to `$ADMIN`.
+
+### 7 — Stop the oracle services
 
 With the contracts paused, oracle submissions will fail. Stop the oracle services to avoid log flooding:
 
@@ -171,15 +191,15 @@ pkill -f "price_oracle.py"
 pkill -f "satellite_monitor.py"
 ```
 
-### 7 — Log the pause details
+### 8 — Log the pause details
 
 Record in your incident channel:
 
 ```
 [PAUSED] carbon_credit:     <tx hash> at ledger <ledger number>
 [PAUSED] carbon_marketplace: <tx hash> at ledger <ledger number>
-[EXPIRY] Pause expires at:  <timestamp + 72h>
-[NEXT]   Renewal required by: <timestamp + 66h> (6 hours before expiry)
+[EXPIRY] Pause expires at:  <PAUSE_UNTIL as UTC>
+[NEXT]   Renewal required by: <PAUSE_UNTIL - 6h>
 ```
 
 ---
@@ -200,15 +220,15 @@ Before unpausing, all of the following must be true:
 
 ### 2 — Unpause `carbon_marketplace` first
 
-Marketplace first to allow users to see their balances before trading resumes:
+Unpause the marketplace first so users can see their balances before trading resumes. Neither unpause function takes a note argument; record the resolution note in the incident channel.
 
 ```bash
 stellar contract invoke \
   --id $CARBON_MARKETPLACE_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- unpause \
-  --note "Incident resolved. False positive confirmed — no credits affected."
+  --source-account admin \
+  --network $NETWORK \
+  -- unpause_operations \
+  --admin $ADMIN
 ```
 
 ### 3 — Unpause `carbon_credit`
@@ -216,29 +236,26 @@ stellar contract invoke \
 ```bash
 stellar contract invoke \
   --id $CARBON_CREDIT_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- unpause \
-  --note "Incident resolved. Safe to resume minting and retirements."
+  --source-account admin \
+  --network $NETWORK \
+  -- unpause_operations \
+  --admin $ADMIN
 ```
+
+`unpause_operations` and `unpause` on `carbon_credit` do the same thing, and both clear an indefinite `pause`.
 
 ### 4 — Verify both contracts are unpaused
 
 ```bash
-stellar contract invoke \
-  --id $CARBON_CREDIT_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- is_paused
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- is_paused
 # Expected: false
 
-stellar contract invoke \
-  --id $CARBON_MARKETPLACE_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- is_paused
-# Expected: false
+stellar contract invoke --id $CARBON_MARKETPLACE_CONTRACT_ID --source-account admin --network $NETWORK --send=no \
+  -- delist_credits --seller $ADMIN --listing_id pause-probe
+# Expected: Error(Contract, #10)  (ListingNotFound, so the pause gate is open)
 ```
+
+Confirm the `("c_ledger", "unpaused")` events with the `stellar events` command from pause step 6, using `--topic "c_ledger,unpaused"`.
 
 ### 5 — Restart oracle services
 
@@ -271,7 +288,7 @@ Complete this checklist after every pause event, whether the contract was subseq
 ### Immediate (within 15 minutes of pause)
 
 - [ ] Incident channel open with timestamped log.
-- [ ] Both contracts confirmed paused (`is_paused() == true`).
+- [ ] Both contracts confirmed paused (credit `is_paused() == true`, marketplace probe returns `#27`).
 - [ ] Oracle services stopped.
 - [ ] Stakeholders notified (see [Communication Templates](#communication-templates)).
 - [ ] Pause expiry time noted and calendar reminder set.
@@ -285,23 +302,19 @@ Complete this checklist after every pause event, whether the contract was subseq
 
 ### Before pause expiry (≥ 6 hours before 72-hour expiry)
 
-If the incident is still ongoing, renew the pause:
+If the incident is still ongoing, renew the pause. `pause_operations` can be called while already paused; it overwrites the expiry with a new window, measured from now:
 
 ```bash
-stellar contract invoke \
-  --id $CARBON_CREDIT_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- pause \
-  --reason "Renewal: incident still under investigation"
+export PAUSE_UNTIL=$(( $(date -u +%s) + 71*3600 ))
 
-stellar contract invoke \
-  --id $CARBON_MARKETPLACE_CONTRACT_ID \
-  --source $ADMIN_SECRET_KEY \
-  --network testnet \
-  -- pause \
-  --reason "Renewal: incident still under investigation"
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK \
+  -- pause_operations --admin $ADMIN --until_timestamp $PAUSE_UNTIL
+
+stellar contract invoke --id $CARBON_MARKETPLACE_CONTRACT_ID --source-account admin --network $NETWORK \
+  -- pause_operations --admin $ADMIN --until_timestamp $PAUSE_UNTIL
 ```
+
+If a pause lapses, the contracts resume on their own. A lapsed pause clears itself at the next state-changing call.
 
 Log the renewal in the incident channel.
 
@@ -323,7 +336,7 @@ Soroban contracts are immutable — there is no rollback of on-chain state in th
 1. **Do not attempt to "undo" on-chain state** by issuing counter-transactions.
 2. **Identify the affected serial ranges** — query all minted batches after the last known-good ledger.
 3. **Engage a smart contract auditor** to review the exploit path before re-deploying.
-4. **Deploy patched contracts** (new contract IDs) following the [Contract Upgrade Runbook](runbooks/contract-upgrade.md).
+4. **Deploy patched contracts** (new contract IDs) following the [Contract Upgrade Runbook](runbooks/contract-upgrade.md). To upgrade the existing contract in place with `upgrade_contract`, unpause it first: `upgrade_contract` returns `EmergencyPaused` while paused.
 5. **Re-mint credits legitimately** from audited serial ranges only.
 6. **Update contract IDs** in `.env`, frontend config, and the oracle configuration.
 
@@ -432,6 +445,7 @@ The CarbonLedger Team
 
 - [Emergency Pause Runbook](runbooks/emergency-pause.md) — decision tree and step-by-step emergency procedures
 - [Pause Testing Guide](PAUSE_TESTING_GUIDE.md) — test suite for the pause mechanism
+- [`scripts/test-pause-operations.sh`](../scripts/test-pause-operations.sh) — exercises every step of this guide (`abi` offline check, `live` run against testnet or a local network)
 - [Pause Events Reference](PAUSE_EVENTS.md) — event structures emitted during pause/unpause
 - [Contract Exploit Runbook](runbooks/contract-exploit.md) — broader incident response for exploits
 - [Contract Upgrade Runbook](runbooks/contract-upgrade.md) — deploying patched contracts

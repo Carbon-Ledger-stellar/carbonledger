@@ -1,5 +1,126 @@
 # IPFS Content Integrity Verification
 
+- [Verifying a Retirement Certificate Yourself](#verifying-a-retirement-certificate-yourself) — for auditors, buyers and other external verifiers
+- [Project Metadata Hash Enforcement](#project-metadata-hash-enforcement-issue-2--carbon_registry) — implementation notes
+- [Retirement Certificate Integrity](#retirement-certificate-integrity-issue-101--carbon_credit) — implementation notes
+
+---
+
+## Verifying a Retirement Certificate Yourself
+
+This section is for anyone who wants to confirm, **without trusting CarbonLedger's
+servers**, that a retirement certificate file is the one recorded on the Stellar
+ledger. You need only the retirement ID (printed on the certificate and in the
+CarbonLedger UI) and the `carbon_credit` contract ID for the network
+(published in [`Stellar.toml`](../Stellar.toml) and the deployment record).
+
+### Quick check (one-liner)
+
+With the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) and
+[Kubo (`ipfs`)](https://docs.ipfs.tech/install/command-line/) installed:
+
+```bash
+RID=ret-example-0001; CID=$(stellar contract invoke --id "$CARBON_CREDIT_CONTRACT_ID" --network mainnet --source-account verifier --send=no -- get_retirement_certificate --retirement_id "$RID" | jq -r .certificate_cid) && ipfs cat "$CID" > cert.json && [ "$(ipfs add --only-hash -Q --cid-version 0 cert.json)" = "$CID" ] && echo "VERIFIED $CID" || echo "MISMATCH $CID"
+```
+
+Without an IPFS node, use a public gateway and the dependency-free verifier in this repository:
+
+```bash
+curl -fsSL "https://ipfs.io/ipfs/$CID" -o cert.json && python3 scripts/verify_certificate_cid.py cert.json "$CID"
+```
+
+(`verifier` is any Stellar CLI identity, e.g. one made with `stellar keys generate verifier --network mainnet`. `--send=no` only simulates the call, so nothing is signed or paid for.)
+
+### Step by step
+
+**1. Read the CID recorded on-chain.** `get_retirement_certificate` is a read-only view; simulate it rather than submitting a transaction:
+
+```bash
+stellar contract invoke \
+  --id "$CARBON_CREDIT_CONTRACT_ID" \
+  --network mainnet \
+  --source-account verifier \
+  --send=no \
+  -- get_retirement_certificate --retirement_id ret-example-0001
+```
+
+The result is the `RetirementCertificate` struct. The field you need is `certificate_cid`:
+
+```json
+{ "retirement_id": "ret-example-0001", "certificate_cid": "QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9", "...": "..." }
+```
+
+The ledger is the source of truth. Do not take the CID from the certificate file, a URL, or the CarbonLedger API: those are what you are verifying.
+
+**2. Fetch the certificate bytes.** Any of these returns the same bytes for the same CID:
+
+```bash
+ipfs cat QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9 > cert.json             # own IPFS node
+curl -fsSL https://ipfs.io/ipfs/QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9 -o cert.json
+curl -fsSL https://gateway.pinata.cloud/ipfs/QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9 -o cert.json
+```
+
+Save the raw bytes. Do not open and re-save the file in an editor or pretty-print it: one changed byte (including a trailing newline or CRLF line endings) produces a different CID.
+
+**3. Recompute the CID locally and compare.** A gateway could serve the wrong bytes, so recompute rather than trust it:
+
+```bash
+ipfs add --only-hash -Q --cid-version 0 cert.json
+# or, with no IPFS install:
+python3 scripts/verify_certificate_cid.py cert.json QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9
+```
+
+`--only-hash` computes the CID without storing or publishing anything.
+
+**4. (Recommended) Check the issuer signature.** A matching CID proves the file is the one recorded on-chain. The Ed25519 signature inside the file proves CarbonLedger issued it:
+
+```bash
+node backend/scripts/verify-certificate.js cert.json Stellar.toml
+```
+
+### Expected hash format and how to compare
+
+The on-chain `certificate_cid` is a string in one of three formats:
+
+| Format | Looks like | What it is a hash of | How to compare |
+|---|---|---|---|
+| **CIDv0** (current) | `Qm` + 44 base58 chars | SHA-256 of the file wrapped as an IPFS UnixFS/dag-pb block, as a base58btc multihash (`0x12 0x20` + 32-byte digest) | Exact, case-sensitive string match with the recomputed CIDv0 |
+| **CIDv1** | `bafy...` (base32, lower case) | The same dag-pb block, with a version and codec prefix | Convert both sides to one form first: `ipfs cid format -v 1 -b base32 <cid>`; the script does this for you |
+| **Legacy SHA-256** | 64 hex chars | The raw file bytes | Lower-case both, then compare to `sha256sum cert.json` |
+
+A CID is **not** the SHA-256 of the file. `sha256sum cert.json` gives a different value from the digest inside a CID, because IPFS hashes the file inside a small wrapper block. Use `ipfs add --only-hash` or the script to compute a CID; use `sha256sum` only for legacy 64-hex records. The script handles files up to 256 KiB (one IPFS block). Certificates are a few KiB, so this always holds.
+
+The backend pins certificates with Pinata's `pinFileToIPFS` defaults (CIDv0, 256 KiB chunks, no raw leaves), which match `ipfs add --cid-version 0` defaults. That is why the recomputed CID matches.
+
+### Worked example
+
+The repository ships an example certificate, [`docs/examples/sample-retirement-certificate.json`](examples/sample-retirement-certificate.json), so you can run every step offline:
+
+```bash
+python3 scripts/verify_certificate_cid.py \
+  docs/examples/sample-retirement-certificate.json \
+  QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9
+```
+
+Expected output (exit code `0`):
+
+```
+file:        docs/examples/sample-retirement-certificate.json (736 bytes)
+CIDv0:       QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9
+CIDv1:       bafybeigjecg57gqhizxmzv5wa4frh6777nlscwedk4mvitjy73cagz3iri
+SHA-256:     fa948692c2c112c3863411538467d2473354f9d44e944f52a6563af4bfab4273
+on-chain:    QmbsmSvvfG2RPwgHEUdFCyYQgit6cNALRv4PdNXg2v1Mv9 (cidv0)
+RESULT:      MATCH - file is the certificate recorded on-chain
+```
+
+`ipfs add --only-hash -Q --cid-version 0 docs/examples/sample-retirement-certificate.json` prints the same `QmbsmSvv…Mv9`. Change any character in the file and the result becomes `MISMATCH` with exit code `1`. The example's signature fields are placeholders, so step 4 fails for this file by design.
+
+### What a mismatch means
+
+- **Recomputed CID ≠ on-chain CID:** the file is not the certificate recorded on the ledger. Do not rely on it. Re-fetch it from a different gateway. If it still does not match, report it to security@carbonledger.io with the retirement ID, the CID and the gateway URL.
+- **`ipfs cat` or the gateway times out:** the content may not be pinned anywhere reachable. This is an availability problem, not a tampering signal. Try another gateway or contact support.
+- **`certificate_cid` is empty:** the retirement was recorded before certificate pinning. Only the on-chain `RetirementCertificate` fields can be verified for it.
+
 ---
 
 ## Project Metadata Hash Enforcement (Issue #2 — `carbon_registry`)
@@ -319,8 +440,8 @@ Response on tampered certificate:
 - No external IPFS dependency required for verification (hash-based)
 
 ### Limitations & Future Improvements
-- Current implementation uses SHA256 hash as CID
-- Future: Support full IPFS CIDv1 format with multihashing
+- Records created before Pinata pinning store a bare SHA-256 hex digest as the CID; current records store a real IPFS CIDv0 (see [Expected hash format](#expected-hash-format-and-how-to-compare))
+- Future: Pin certificates as CIDv1
 - Future: Automatic re-verification on periodic audits
 - Future: Webhook alerts on tampering detection
 - Future: Integration with Pinata for pinning status verification
