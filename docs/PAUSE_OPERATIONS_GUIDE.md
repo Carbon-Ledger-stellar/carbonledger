@@ -1,7 +1,7 @@
 # Pause Operations Guide
 
 > **Audience:** Contract administrators with the designated admin keypair.  
-> **Status:** This guide documents the proposed pause mechanism. The pause feature is planned but not yet implemented — see [ISSUES.md](ISSUES.md) for implementation scope.
+> **Status:** This guide documents the proposed pause mechanism. The pause feature is planned but not yet implemented — see [ISSUE_BACKLOG.md](ISSUE_BACKLOG.md) for implementation scope.
 
 ## Table of Contents
 

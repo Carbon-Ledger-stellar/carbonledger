@@ -2,6 +2,8 @@
 
 Complete guide to the lifecycle of carbon credits in CarbonLedger: from project registration through verification, minting, and retirement.
 
+> **Terminology:** [verification](GLOSSARY.md#verification), [methodology score](GLOSSARY.md#methodology-score), [issuance](GLOSSARY.md#issuance), [batch](GLOSSARY.md#batch-credit-batch), [vintage](GLOSSARY.md#vintage-vintage-year), [serial number](GLOSSARY.md#serial-number), [retirement](GLOSSARY.md#retirement), [certificate](GLOSSARY.md#retirement-certificate). See the [Glossary](GLOSSARY.md) for all terms.
+
 ## Table of Contents
 - [Lifecycle Overview](#lifecycle-overview)
 - [Lifecycle Diagram](#lifecycle-diagram)

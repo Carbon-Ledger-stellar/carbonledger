@@ -1,4 +1,6 @@
-# CarbonLedger: 150 GitHub Issues for Outside Contributors
+# CarbonLedger: Proposed-Work Backlog
+
+> **This is not the issue tracker or the triage guide.** It's a catalogue of pre-scoped work items that haven't all been filed as GitHub issues yet. To report a bug or request a feature, use the [issue templates](../.github/ISSUE_TEMPLATE/). For how issues are triaged, labelled, and assigned, see [CONTRIBUTING.md](../CONTRIBUTING.md#reporting-issues-and-triage). Before starting an item from this list, check for a matching GitHub issue, and open one if none exists.
 
 > This document catalogs 150 well-scoped issues for experienced outside contributors. Each issue represents 1–4+ weeks of focused work and requires real domain understanding of Soroban/Rust, distributed systems, cryptography, or DeFi mechanics.
 

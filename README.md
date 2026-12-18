@@ -64,7 +64,7 @@ The major (S2) findings from the buy-flow usability test (#1544) have been filed
 - 📋 **[Quick Reference](docs/QUICK_REFERENCE.md)** - One-page command reference
 - 🔑 **[Configuration Guide](docs/configuration.md)** - Every environment variable explained
 - ♻️ **[Credit Lifecycle](docs/carbon-credit-lifecycle.md)** - Actors, contracts, data, and error conditions for each stage
-- 📖 **[Glossary](docs/glossary.md)** - Carbon market terms explained (vintage, retirement, additionality, and more)
+- 📖 **[Glossary](docs/GLOSSARY.md)** - Carbon market terms explained (vintage, retirement, additionality, and more)
 
 **Run this to verify your setup:**
 ```bash
@@ -124,6 +124,8 @@ PROJECT DEVELOPER          CARBONLEDGER               CORPORATION
        │                        │──► Certificate issued ────►│
        │                        │    (permanent on-chain)   │
 ```
+
+> **Terminology:** [verification](docs/GLOSSARY.md#verification), [issuance](docs/GLOSSARY.md#issuance), [serial number](docs/GLOSSARY.md#serial-number), [vintage](docs/GLOSSARY.md#vintage-vintage-year), [retirement](docs/GLOSSARY.md#retirement), [beneficiary](docs/GLOSSARY.md#retirement-beneficiary), [certificate](docs/GLOSSARY.md#retirement-certificate), [additionality](docs/GLOSSARY.md#additionality). See the [Glossary](docs/GLOSSARY.md) for all terms.
 
 ---
 
@@ -854,8 +856,10 @@ We welcome contributions! Here's how to get started:
 
 - 📖 [Quick Start Guide](docs/QUICK_START.md) - Setup in under 30 minutes
 - 📝 [Contributing Guide](CONTRIBUTING.md) - Detailed setup and workflow
+- 🐛 [Reporting Issues and Triage](CONTRIBUTING.md#reporting-issues-and-triage) - Issue templates, labels, and how issues are prioritised
+- 🗂️ [Proposed-Work Backlog](docs/ISSUE_BACKLOG.md) - Pre-scoped work items not yet filed as issues
 - 🔧 [Troubleshooting](docs/TROUBLESHOOTING.md) - Common issues and fixes
-- 🏷️ [Good First Issues](https://github.com/YOUR_USERNAME/carbonledger/labels/good%20first%20issue)
+- 🏷️ [Good First Issues](https://github.com/Carbon-Ledger-stellar/carbonledger/labels/good%20first%20issue)
 
 ### Development Workflow
 

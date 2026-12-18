@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/SECURITY.md
+    about: Do not open a public issue for vulnerabilities. Follow the private disclosure process in SECURITY.md.
+  - name: Issue triage process
+    url: https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/CONTRIBUTING.md#reporting-issues-and-triage
+    about: How issues are labelled, prioritised, and assigned.
+  - name: Setup and troubleshooting help
+    url: https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/docs/TROUBLESHOOTING.md
+    about: Common setup problems and their fixes.
