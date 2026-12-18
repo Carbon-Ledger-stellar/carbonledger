@@ -1,6 +1,7 @@
 "use client";
 
 import { colors } from "../styles/design-system";
+import { Breadcrumb } from "./Breadcrumb";
 import { EmptyState } from "./EmptyState";
 import type { CreditBatch } from "../lib/api";
 
@@ -22,6 +23,7 @@ interface ProjectDetailProps {
 export function ProjectDetail({ project, creditBatches }: ProjectDetailProps) {
   return (
     <div>
+      <Breadcrumb />
       <h2 style={{ color: colors.neutral[900], margin: "0 0 0.25rem" }}>{project.name}</h2>
       {project.description && (
         <p style={{ color: colors.neutral[500], margin: "0 0 1.5rem" }}>{project.description}</p>

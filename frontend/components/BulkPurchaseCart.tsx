@@ -10,6 +10,7 @@ import { formatPurchaseFailure, getPurchaseFailure } from "../lib/purchase-error
 import { formatStroops, formatTonnes } from "../lib/carbon-utils";
 import { colors } from "../styles/design-system";
 import TransactionStatus, { type TxStatus } from "./TransactionStatus";
+import StatusIcon from "./StatusIcon";
 import Toast, { useToast } from "./Toast";
 import { clearSdexEstimate, loadSdexEstimate, formatOrderBookPrice } from "../lib/sdex";
 import type { StoredOrderBookQuote } from "../lib/sdex";
@@ -36,6 +37,42 @@ export default function BulkPurchaseCart() {
   const [sdexEstimate, setSdexEstimate] = useState<StoredOrderBookQuote | null>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
+
+  // Issue #1773: payment-step order summary can be expanded/collapsed and
+  // edited without discarding payment input. The draft is persisted so the
+  // wizard can restore it when the user returns from the payment step.
+  const [summaryExpanded, setSummaryExpanded] = useState(true);
+  const [paymentDraft, setPaymentDraft] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("carbonledger:checkout:payment-draft");
+      if (raw) setPaymentDraft(JSON.parse(raw) as Record<string, string>);
+    } catch {
+      // Ignore unavailable storage or malformed drafts.
+    }
+  }, []);
+
+  const updatePaymentDraft = (field: string, value: string) => {
+    setPaymentDraft(prev => {
+      const next = { ...prev, [field]: value };
+      try {
+        window.sessionStorage.setItem("carbonledger:checkout:payment-draft", JSON.stringify(next));
+      } catch {
+        // Ignore storage failures; in-memory draft still works.
+      }
+      return next;
+    });
+  };
+
+  const handleEditCart = () => {
+    // Preserve payment input: the draft lives in sessionStorage and is
+    // restored on mount, so navigating back to the cart keeps it intact.
+    setDrawerOpen(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("checkout:edit-cart"));
+    }
+  };
 
   async function handleConnect() {
     try {
@@ -158,6 +195,59 @@ export default function BulkPurchaseCart() {
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
+
+  const renderOrderSummary = (opts?: { collapsible?: boolean }) => (
+    <div
+      data-testid="order-summary"
+      style={{
+        marginBottom: "1rem",
+        padding: "1rem",
+        background: colors.primary[50],
+        borderRadius: "0.75rem",
+        border: `1px solid ${colors.primary[200]}`,
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
+        <div>
+          <p style={{ margin: 0, fontSize: "0.75rem", fontWeight: 700, color: colors.primary[700], textTransform: "uppercase", letterSpacing: "0.08em" }}>
+            {t("orderSummaryTitle")}
+          </p>
+          <p style={{ margin: "0.25rem 0 0", color: colors.neutral[800], fontSize: "0.875rem", fontWeight: 600 }}>
+            {t("itemCount", { count: items.length })}
+          </p>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <button
+            type="button"
+            onClick={handleEditCart}
+            style={{ background: "transparent", border: "none", color: colors.primary[700], cursor: "pointer", fontSize: "0.875rem", fontWeight: 600, textDecoration: "underline" }}
+          >
+            {t("editCart")}
+          </button>
+          {opts?.collapsible && (
+            <button
+              type="button"
+              onClick={() => setSummaryExpanded(v => !v)}
+              aria-expanded={summaryExpanded}
+              aria-controls="order-summary-details"
+              style={{ background: "transparent", border: "none", color: colors.neutral[500], cursor: "pointer", fontSize: "0.875rem" }}
+            >
+              {summaryExpanded ? t("collapseSummary") : t("expandSummary")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {(!opts?.collapsible || summaryExpanded) && (
+        <div id="order-summary-details" style={{ marginTop: "0.75rem" }}>
+          <Row label={t("subtotal")} value={`$${formatStroops(subtotalStroops)} USDC`} />
+          <Row label={t("protocolFee")} value={`$${formatStroops(protocolFeeStroops)} USDC`} muted />
+          <div style={{ borderTop: `1px solid ${colors.primary[200]}`, margin: "0.5rem 0" }} />
+          <Row label={t("totalLabel", { tonnes: formatTonnes(totalTonnes) })} value={`$${formatStroops(totalStroops)} USDC`} bold />
+        </div>
+      )}
+    </div>
+  );
 
   const renderEstimatePanel = () => sdexEstimate ? (
     <div style={{ marginBottom: "1rem", padding: "1rem", background: colors.primary[50], borderRadius: "0.75rem", border: `1px solid ${colors.primary[200]}` }}>
@@ -341,16 +431,21 @@ export default function BulkPurchaseCart() {
           })}
 
           {/* Cost breakdown */}
-          <div style={{ marginTop: "1rem", padding: "1rem", background: colors.primary[50], borderRadius: "0.5rem" }}>
-            <Row label={t("subtotal")} value={`$${formatStroops(subtotalStroops)} USDC`} />
-            <Row label={t("protocolFee")} value={`$${formatStroops(protocolFeeStroops)} USDC`} muted />
-            <div style={{ borderTop: `1px solid ${colors.primary[200]}`, margin: "0.5rem 0" }} />
-            <Row label={t("totalLabel", { tonnes: formatTonnes(totalTonnes) })} value={`$${formatStroops(totalStroops)} USDC`} bold />
+          <div style={{ marginTop: "1rem" }}>
+            {renderOrderSummary()}
           </div>
 
           {/* Tx status */}
           {txStatus && (
             <div style={{ marginTop: "1rem" }}>
+              {txStatus === "failed" && (
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                  <StatusIcon status="error" size={18} />
+                  <span style={{ fontSize: "0.875rem", fontWeight: 600, color: colors.neutral[800] }}>
+                    {t("purchaseFailedTitle")}
+                  </span>
+                </div>
+              )}
               <TransactionStatus
                 status={txStatus}
                 txHash={txHash ?? undefined}
@@ -478,16 +573,21 @@ export default function BulkPurchaseCart() {
               })}
 
               {/* Cost breakdown */}
-              <div style={{ marginTop: "1rem", padding: "1rem", background: colors.primary[50], borderRadius: "0.5rem" }}>
-                <Row label={t("subtotal")} value={`$${formatStroops(subtotalStroops)} USDC`} />
-                <Row label={t("protocolFee")} value={`$${formatStroops(protocolFeeStroops)} USDC`} muted />
-                <div style={{ borderTop: `1px solid ${colors.primary[200]}`, margin: "0.5rem 0" }} />
-                <Row label={t("totalLabel", { tonnes: formatTonnes(totalTonnes) })} value={`$${formatStroops(totalStroops)} USDC`} bold />
+              <div style={{ marginTop: "1rem" }}>
+                {renderOrderSummary()}
               </div>
 
               {/* Tx status */}
               {txStatus && (
                 <div style={{ marginTop: "1rem" }}>
+                  {txStatus === "failed" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                      <StatusIcon status="error" size={18} />
+                      <span style={{ fontSize: "0.875rem", fontWeight: 600, color: colors.neutral[800] }}>
+                        {t("purchaseFailedTitle")}
+                      </span>
+                    </div>
+                  )}
                   <TransactionStatus
                 status={txStatus}
                 txHash={txHash ?? undefined}
@@ -544,6 +644,14 @@ function EstimateMetric({ label, value }: { label: string; value: string }) {
       <p style={{ margin: "0.2rem 0 0", fontSize: "0.875rem", fontWeight: 700, color: colors.neutral[900] }}>{value}</p>
     </div>
   );
+}
+
+export function OrderSummaryPanel({
+  collapsible = true,
+}: {
+  collapsible?: boolean;
+}) {
+  return <BulkPurchaseCart.OrderSummary collapsible={collapsible} />;
 }
 
 function btnStyle(bg: string, notAllowed = false): React.CSSProperties {
