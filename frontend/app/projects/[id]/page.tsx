@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useProject, useRetirements, useCreditBatches } from "../../../lib/api";
 import { formatTonnes } from "../../../lib/carbon-utils";
 import { colors, statusBadge } from "../../../styles/design-system";
@@ -16,6 +16,18 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   const { data: project, isLoading } = useProject(params.id);
   const { data: retirements } = useRetirements(50);
   const { data: creditBatches } = useCreditBatches(params.id);
+  const [isNarrow, setIsNarrow] = useState(false);
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const touchStartX = useRef<number | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const update = () => setIsNarrow(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const projectRetirements = (retirements ?? []).filter(r => r.projectId === params.id);
 
@@ -192,6 +204,42 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     ? Math.round((project.totalCreditsRetired / project.totalCreditsIssued) * 100)
     : 0;
 
+  const galleryImages: { src: string; alt: string }[] = [];
+  if (project.metadataCid) {
+    galleryImages.push({
+      src: `https://gateway.pinata.cloud/ipfs/${project.metadataCid}`,
+      alt: `${project.name} project document`,
+    });
+  }
+
+  const goToGallery = (next: number) => {
+    if (galleryImages.length === 0) return;
+    const clamped = ((next % galleryImages.length) + galleryImages.length) % galleryImages.length;
+    setGalleryIndex(clamped);
+  };
+
+  const handleGalleryKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      goToGallery(galleryIndex - 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      goToGallery(galleryIndex + 1);
+    }
+  };
+
+  const handleGalleryTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleGalleryTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartX.current === null) return;
+    const deltaX = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(deltaX) < 40) return;
+    goToGallery(deltaX < 0 ? galleryIndex + 1 : galleryIndex - 1);
+  };
+
   const provenanceEvents = [
     { type: "registered" as const, label: "Project Registered", timestamp: project.createdAt, detail: `${project.methodology} · ${project.country} · Score: ${project.methodologyScore}` },
     ...(project.status !== "Pending" ? [{ type: "verified" as const, label: "Project Verified", timestamp: project.createdAt, detail: "Independently verified by accredited verifier" }] : []),
@@ -199,7 +247,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   ];
 
   return (
-    <div style={{ maxWidth: "1000px", margin: "0 auto", padding: "2.5rem 2rem" }}>
+    <div style={{ maxWidth: "1000px", margin: "0 auto", padding: isNarrow ? "1.5rem 1rem" : "2.5rem 2rem", overflowX: "hidden", boxSizing: "border-box" }}>
       {/* Header */}
       <div style={{ marginBottom: "2rem" }}>
         <a href="/projects" style={{ fontSize: "0.875rem", color: colors.primary[600], textDecoration: "none" }}>
@@ -240,9 +288,85 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "2rem" }}>
+      {/* Gallery */}
+      {galleryImages.length > 0 && (
+        <div
+          ref={galleryRef}
+          role="region"
+          aria-label="Project image gallery"
+          tabIndex={0}
+          onKeyDown={handleGalleryKeyDown}
+          onTouchStart={handleGalleryTouchStart}
+          onTouchEnd={handleGalleryTouchEnd}
+          style={{
+            marginBottom: "2rem",
+            overflowX: "hidden",
+            maxWidth: "100%",
+            boxSizing: "border-box",
+            outline: "none",
+          }}
+        >
+          <div
+            style={{
+              position: "relative",
+              width: "100%",
+              maxWidth: "100%",
+              borderRadius: "0.75rem",
+              overflow: "hidden",
+              border: `1px solid ${colors.neutral[200]}`,
+              background: colors.neutral[50],
+            }}
+          >
+            <img
+              src={galleryImages[galleryIndex].src}
+              alt={galleryImages[galleryIndex].alt}
+              style={{
+                display: "block",
+                width: "100%",
+                maxWidth: "100%",
+                height: "auto",
+                objectFit: "cover",
+              }}
+            />
+            {galleryImages.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous image"
+                  onClick={() => goToGallery(galleryIndex - 1)}
+                  style={{
+                    position: "absolute", top: "50%", left: "0.5rem",
+                    transform: "translateY(-50%)",
+                    background: "rgba(0,0,0,0.5)", color: "#fff",
+                    border: "none", borderRadius: "9999px",
+                    width: "2rem", height: "2rem", cursor: "pointer",
+                  }}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next image"
+                  onClick={() => goToGallery(galleryIndex + 1)}
+                  style={{
+                    position: "absolute", top: "50%", right: "0.5rem",
+                    transform: "translateY(-50%)",
+                    background: "rgba(0,0,0,0.5)", color: "#fff",
+                    border: "none", borderRadius: "9999px",
+                    width: "2rem", height: "2rem", cursor: "pointer",
+                  }}
+                >
+                  ›
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: "grid", gridTemplateColumns: isNarrow ? "1fr" : "2fr 1fr", gap: isNarrow ? "1rem" : "2rem" }}>
         {/* Left column */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem", minWidth: 0 }}>
           {/* Stats */}
           <div style={{
             background: colors.surface, border: `1px solid ${colors.neutral[200]}`,
@@ -251,7 +375,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
             <h2 style={{ fontSize: "1rem", fontWeight: 700, color: colors.neutral[800], margin: "0 0 1rem" }}>
               Credit Summary
             </h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "1rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: isNarrow ? "1fr 1fr" : "1fr 1fr 1fr 1fr", gap: "1rem" }}>
               {[
                 { label: "Total Issued",   value: formatTonnes(project.totalCreditsIssued),   color: colors.primary[700] },
                 { label: "Total Retired",  value: formatTonnes(project.totalCreditsRetired),  color: colors.neutral[700] },
@@ -361,7 +485,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
         </div>
 
         {/* Right column */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem", minWidth: 0 }}>
           {/* Oracle Monitoring */}
           <div style={{
             background: colors.surface, border: `1px solid ${colors.neutral[200]}`,

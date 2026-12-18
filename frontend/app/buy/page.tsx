@@ -33,6 +33,8 @@ function BuyPageContent() {
 
   const { data: listing } = useListing(listingId);
   const [amount, setAmount] = useState(1);
+  const [amountInput, setAmountInput] = useState("1");
+  const [amountError, setAmountError] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [txStatus, setTxStatus] = useState(null as TxStatus | null);
   const [txHash, setTxHash] = useState<string | null>(null);
@@ -132,6 +134,7 @@ function BuyPageContent() {
   }
 
   function handlePreviewRequest() {
+    if (amountError) return;
     setShowPreview(true);
   }
 
@@ -332,25 +335,45 @@ function BuyPageContent() {
                   <input
                     id="buy-amount"
                     type="number"
-                    inputMode="decimal"
-                    min={0.01}
+                    inputMode="numeric"
+                    min={1}
                     max={listing.amountAvailable}
-                    step={0.01}
-                    value={amount}
+                    step={1}
+                    value={amountInput}
+                    aria-invalid={amountError ? true : undefined}
+                    aria-describedby={amountError ? "buy-amount-error" : undefined}
                     onChange={(e) => {
-                      const v = parseFloat(
-                        parseFloat(e.target.value).toFixed(2),
-                      );
-                      setAmount(
-                        Math.max(
-                          0.01,
-                          Math.min(listing.amountAvailable, v || 0.01),
-                        ),
-                      );
+                      const raw = e.target.value;
+                      setAmountInput(raw);
+                      if (raw.trim() === "") {
+                        setAmountError("Quantity must be a whole number");
+                        return;
+                      }
+                      const parsed = Number(raw);
+                      if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+                        setAmountError("Quantity must be a whole number");
+                        return;
+                      }
+                      if (parsed < 1) {
+                        setAmountError("Quantity must be a whole number");
+                        return;
+                      }
+                      setAmountError(null);
+                      setAmount(Math.min(listing.amountAvailable, parsed));
+                    }}
+                    onBlur={(e) => {
+                      const raw = e.target.value;
+                      const parsed = Number(raw);
+                      const normalized = Number.isFinite(parsed)
+                        ? Math.max(1, Math.min(listing.amountAvailable, Math.trunc(parsed)))
+                        : 1;
+                      setAmount(normalized);
+                      setAmountInput(String(normalized));
+                      setAmountError(null);
                     }}
                     style={{
                       width: "100%",
-                      border: `1px solid ${colors.neutral[300]}`,
+                      border: `1px solid ${amountError ? "#dc2626" : colors.neutral[300]}`,
                       borderRadius: "0.5rem",
                       padding: "0.75rem 1rem",
                       fontSize: "1.25rem",
@@ -360,6 +383,20 @@ function BuyPageContent() {
                       minHeight: "48px",
                     }}
                   />
+                  {amountError && (
+                    <p
+                      id="buy-amount-error"
+                      role="alert"
+                      style={{
+                        margin: "0.5rem 0 0",
+                        fontSize: "0.8rem",
+                        color: "#dc2626",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {amountError}
+                    </p>
+                  )}
                   {/* #1596 — live total updates on every keystroke, units explicit */}
                   <div
                     style={{
@@ -849,10 +886,14 @@ function BuyPageContent() {
                   type="button"
                   onClick={handlePreviewRequest}
                   disabled={
-                    txStatus === "submitted" || txStatus === "pending"
+                    txStatus === "submitted" ||
+                    txStatus === "pending" ||
+                    amountError !== null
                   }
                   aria-disabled={
-                    txStatus === "submitted" || txStatus === "pending"
+                    txStatus === "submitted" ||
+                    txStatus === "pending" ||
+                    amountError !== null
                   }
                   style={{
                     background: colors.primary[600],
