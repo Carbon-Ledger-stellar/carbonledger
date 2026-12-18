@@ -69,6 +69,8 @@ Technical references:
 | Document | Description | Audience |
 |----------|-------------|----------|
 | **[Backend API Reference](../backend/docs/API_REFERENCE.md)** | Backend API endpoints and auth flow | Frontend devs, integrators |
+| **[API Key Authentication](API_KEY_AUTHENTICATION.md)** | Creating, using, rotating and revoking third-party API keys; per-tier rate limits | Third-party integrators |
+| **[GraphQL API](GRAPHQL_API.md)** | GraphQL queries, mutations and cursor pagination (JS/Python examples) | Frontend devs, integrators |
 | **[Error Code Reference](error-codes.md)** | All 23 contract error codes with causes, resolutions, and frontend mapping | Frontend devs, integrators |
 | **[Pause API Reference](pause-api-reference.md)** | All pause function signatures, parameters, and CLI examples | Developers, operators |
 
