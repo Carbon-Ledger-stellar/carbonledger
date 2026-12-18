@@ -77,6 +77,131 @@ cd infra/main
 terraform init -backend-config=backend.hcl
 ```
 
+### 4. Migrate existing local state
+
+If you previously applied Terraform with local state (`terraform.tfstate` in
+`infra/main/`), migrate it into the S3 backend once:
+
+```bash
+cd infra/main
+terraform init -migrate-state -backend-config=backend.hcl
+```
+
+Terraform prompts to copy the existing local state to the remote backend;
+answer `yes`. Verify the migration with `terraform state list` and confirm the
+local `terraform.tfstate` / `terraform.tfstate.backup` files are no longer
+needed (keep a copy until the remote state is verified, then delete them).
+
+---
+
+## Remote State Backend
+
+State is stored remotely in **S3** with **DynamoDB** state locking, so team
+members share a single source of truth and concurrent applies cannot corrupt
+state.
+
+| Setting | Value |
+|---|---|
+| Backend | `s3` |
+| State bucket | created by `infra/bootstrap` (e.g. `carbonledger-terraform-state-<ACCOUNT_ID>`) |
+| State key | `carbonledger/<workspace>/terraform.tfstate` |
+| DynamoDB lock table | created by `infra/bootstrap` (e.g. `carbonledger-terraform-locks`) |
+| Encryption | SSE-S3 / SSE-KMS on the state bucket |
+| Versioning | enabled on the state bucket |
+
+The backend block lives in `infra/main/main.tf`; account-specific values are
+supplied via `infra/main/backend.hcl`:
+
+```hcl
+bucket         = "carbonledger-terraform-state-<ACCOUNT_ID>"
+key            = "carbonledger/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "carbonledger-terraform-locks"
+encrypt        = true
+```
+
+`terraform init -backend-config=backend.hcl` is required for every new clone
+and after any change to `backend.hcl`. Never commit `backend.hcl` with real
+account IDs if the repository is public — use a local override or CI secret.
+
+---
+
+## Kubernetes Secrets
+
+Sensitive values (`DATABASE_URL`, `JWT_SECRET`, and any other credentials) must
+**not** be stored in ConfigMaps. ConfigMaps are plaintext and readable by anyone
+with cluster read access.
+
+- Application secrets are stored in Kubernetes `Secret` objects and injected
+  into the backend Deployment via `envFrom` / `secretKeyRef`.
+- Secrets are encrypted at rest using the cluster's **KMS provider**
+  (`EncryptionConfiguration` with `aescbc`/`kms` on the API server), so etcd
+  data is not readable without KMS access.
+- Alternatively (preferred for multi-cluster setups), use the **External
+  Secrets Operator** to sync from AWS Secrets Manager or HashiCorp Vault into
+  Kubernetes Secrets, with automatic rotation.
+- ConfigMaps are audited to ensure no secret material remains; only non-sensitive
+  configuration (log level, feature flags, public endpoints) belongs there.
+
+Example:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: carbonledger-backend-secrets
+type: Opaque
+stringData:
+  DATABASE_URL: "postgres://..."
+  JWT_SECRET: "..."
+```
+
+---
+
+## Backend Deployment Resources & Autoscaling
+
+The backend Deployment sets explicit `resources.requests` and
+`resources.limits` on every container so a runaway pod cannot exhaust node
+resources. Values are derived from observed **p95** usage in Prometheus and
+should be revisited after load testing.
+
+```yaml
+resources:
+  requests:
+    cpu: "250m"
+    memory: "256Mi"
+  limits:
+    cpu: "1000m"
+    memory: "512Mi"
+```
+
+The `HorizontalPodAutoscaler` scales on metrics (CPU utilization and/or custom
+Prometheus metrics) rather than static replica counts:
+
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: carbonledger-backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: carbonledger-backend
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+```
+
+Limits must be validated under load (e.g. k6/Locust) before promoting to
+production; adjust requests/limits and HPA targets based on the results.
+
 ---
 
 ## Deploying
