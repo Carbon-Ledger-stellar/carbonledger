@@ -2,7 +2,11 @@
 
 This file is the OpenAPI 3.0 contract for the HTTP API. The running NestJS application uses the `/api` global prefix and URI versioning, so version 1 routes are served below `/api/v1` and version 2 routes below `/api/v2`.
 
+> **Terminology:** [batch](GLOSSARY.md#batch-credit-batch), [vintage](GLOSSARY.md#vintage-vintage-year), [serial number](GLOSSARY.md#serial-number), [retirement](GLOSSARY.md#retirement), [beneficiary](GLOSSARY.md#retirement-beneficiary), [certificate](GLOSSARY.md#retirement-certificate), [tCO2e](GLOSSARY.md#tonne-of-co2e-tco2e). See the [Glossary](GLOSSARY.md) for all terms.
+
 The checked-in NestJS exporter is [`backend/src/export-openapi.ts`](../backend/src/export-openapi.ts). It can generate `docs/openapi.json` from controller decorators. This Markdown file is the human-reviewed contract and includes examples for the public and operational API surface.
+
+> **Realtime updates:** the WebSocket and Server-Sent Events channels are documented separately in [REALTIME_API.md](REALTIME_API.md).
 
 ## Authentication
 

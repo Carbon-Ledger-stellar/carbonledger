@@ -7,6 +7,8 @@ assignees: ''
 
 ---
 
+<!-- Security vulnerability? Do not file it here. Follow SECURITY.md for private disclosure. -->
+
 ## Description
 A clear and concise description of what the bug is.
 

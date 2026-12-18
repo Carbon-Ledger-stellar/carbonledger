@@ -9,6 +9,7 @@ Welcome! This guide will get you from zero to running tests locally in under 30 
 - [Detailed Setup](#detailed-setup)
 - [Running Tests](#running-tests)
 - [Writing Soroban Tests](#writing-soroban-tests)
+- [Reporting Issues and Triage](#reporting-issues-and-triage)
 - [Pause API Reference](#pause-api-reference)
 - [Security](#security)
 - [Common Issues](#common-issues)
@@ -475,6 +476,51 @@ cargo test --workspace
 # Show stdout from tests (useful when debugging)
 cargo test -- --nocapture
 ```
+
+---
+
+## Reporting Issues and Triage
+
+### Opening an issue
+
+1. **Search first.** Check [open and closed issues](https://github.com/Carbon-Ledger-stellar/carbonledger/issues?q=is%3Aissue) for duplicates. If one exists, add your details there instead of opening a new issue.
+2. **Pick a template.** New issues must use one of the templates in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/):
+   - **Bug report**: something is broken or behaves differently from the docs.
+   - **Feature request**: new behaviour or an improvement to existing behaviour.
+   - **Documentation**: missing, wrong, or out-of-date docs.
+3. **Security vulnerabilities never go in a public issue.** Follow [SECURITY.md](SECURITY.md) instead.
+4. **Questions** about setup or usage go to [Troubleshooting](docs/TROUBLESHOOTING.md) first. If that doesn't answer it, open a Bug report or Documentation issue and say what you tried.
+
+### How issues are triaged
+
+Maintainers triage new issues at least once a week. Triage means:
+
+| Step | What happens | Labels used |
+|------|--------------|-------------|
+| 1. Validate | Confirm the report is complete and reproducible, or ask the reporter for missing details. Duplicates are closed with a link to the original. | `duplicate`, `invalid`, `question` |
+| 2. Classify | Set the type and the area of the codebase it touches. | Type: `bug`, `enhancement`, `documentation`, `security`. Area: `smart-contract`, `backend`, `frontend`, `oracle`, `indexer`, `devops`, `ci`, `api`, and so on |
+| 3. Prioritise | Decide urgency using the table below. | — |
+| 4. Open for contribution | Mark issues that outside contributors can pick up. | `good first issue`, `help wanted` |
+| 5. Close | Close issues that won't be worked on, with a short reason. | `wontfix` |
+
+**Priority guide**
+
+| Priority | Examples | Expected response |
+|----------|----------|-------------------|
+| Critical | Funds at risk, double-counted or reversible retirements, mainnet outage | Same day. Use SECURITY.md if exploitable. |
+| High | Broken core flow (mint, buy, retire) on testnet, CI broken on `main` | Within the week |
+| Normal | Bugs with a workaround, most features and docs | Next triage pass |
+| Low | Cosmetic issues, nice-to-haves | When capacity allows |
+
+### Picking up an issue
+
+- Comment on the issue to ask for it to be assigned to you before starting work, so two people don't build the same thing.
+- If you haven't opened a PR within 14 days of assignment, a maintainer may unassign the issue.
+- Reference the issue in your PR description with `Closes #<number>` so it closes when the PR merges.
+
+### Proposed-work backlog
+
+[docs/ISSUE_BACKLOG.md](docs/ISSUE_BACKLOG.md) is a catalogue of larger, pre-scoped pieces of work that haven't all been filed as GitHub issues yet. It's a source of ideas, not the issue tracker. Before starting anything from it, check whether a matching GitHub issue exists, and open one using a template if it doesn't.
 
 ---
 

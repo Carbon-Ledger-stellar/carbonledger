@@ -1,5 +1,7 @@
 # Carbon Methodology Reference
 
+> **Terminology:** [methodology](GLOSSARY.md#methodology), [methodology score](GLOSSARY.md#methodology-score), [additionality](GLOSSARY.md#additionality), [baseline](GLOSSARY.md#baseline), [leakage](GLOSSARY.md#leakage), [permanence](GLOSSARY.md#permanence), [MRV](GLOSSARY.md#mrv-monitoring-reporting-and-verification). See the [Glossary](GLOSSARY.md) for all terms.
+
 ## Overview
 This document defines the methodology scoring system for carbon credit projects and provides a reference for supported carbon accounting methodologies, their scoring criteria, and how they map to CarbonLedger contract parameters.
 

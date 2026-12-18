@@ -52,7 +52,7 @@ User experience and interaction design:
 | Document | Description | Audience |
 |----------|-------------|----------|
 | **[Carbon Methodology Reference](CARBON_METHODOLOGY_REFERENCE.md)** | Supported methodologies, scoring rubric, and contract parameter mapping | All contributors |
-| **[Glossary](glossary.md)** | Definitions of domain and technical terms used across the project | All contributors |
+| **[Glossary](GLOSSARY.md)** | Definitions of domain and technical terms used across the project | All contributors |
 
 ### 📘 Tutorials
 
@@ -71,6 +71,7 @@ Technical references:
 | **[Backend API Reference](../backend/docs/API_REFERENCE.md)** | Backend API endpoints and auth flow | Frontend devs, integrators |
 | **[Error Code Reference](error-codes.md)** | All 23 contract error codes with causes, resolutions, and frontend mapping | Frontend devs, integrators |
 | **[Pause API Reference](pause-api-reference.md)** | All pause function signatures, parameters, and CLI examples | Developers, operators |
+| **[Realtime API (WebSocket and SSE)](REALTIME_API.md)** | `/ws` WebSocket protocol (channels, events, reconnection) and the indexer `/events` SSE stream | Frontend devs, integrators |
 
 ### 🔒 Security Documentation
 
