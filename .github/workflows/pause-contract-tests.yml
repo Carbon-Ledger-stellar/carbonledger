@@ -234,6 +234,28 @@ jobs:
           const canary = cfg.canary || {};
           const errors = [];
 
-          const compare = (name, higherIsWorse)
+          const compare = (name, higherIsWorse) => {
+            const b = baseline[name];
+            const c = canary[name];
+            if (typeof b !== 'number' || typeof c !== 'number') {
+              errors.push('missing metric: ' + name);
+              return;
+            }
+            const threshold = cfg.metrics[name].threshold;
+            const delta = higherIsWorse ? c - b : b - c;
+            if (delta > threshold) {
+              errors.push(name + ' regressed beyond threshold (' + delta + ' > ' + threshold + ')');
+            }
+          };
 
-/* … truncated 962 chars — edit only what you need near the top … */
+          compare('errorRate', true);
+          compare('latencyMs', true);
+          compare('eventDelivery', false);
+
+          if (errors.length) {
+            console.error('Canary metrics unhealthy, rollback required:');
+            errors.forEach((e) => console.error(' - ' + e));
+            process.exit(1);
+          }
+          console.log('Canary metrics healthy: error rate, latency, event delivery within thresholds');
+          "

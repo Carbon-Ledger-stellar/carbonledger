@@ -100,7 +100,6 @@ The `pause_events` table is the immutable audit trail for all pause/unpause acti
 
 **Runs**: Hourly at minute 0 via systemd timer (`carbonledger-pause-events-backup.timer`)
 
-**Environment Variables Required**:
 - `DATABASE_URL`: PostgreSQL connection string
 - `BACKUP_S3_BUCKET`: S3 bucket name for backups
 
@@ -245,7 +244,3 @@ The pause-events restore path is validated on a recurring schedule so the audit 
 ### 1. Backup Script: `scripts/backup-db.sh`
 
 **Runs**: Daily at 02:00 UTC via systemd timer
-
-**Environmen
-
-/* … truncated 7359 chars — edit only what you need near the top … */

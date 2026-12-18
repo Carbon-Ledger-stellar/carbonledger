@@ -85,6 +85,8 @@ model CreditBatch {
   ipfsFiles   IPFSFile[]
 
   @@index([projectId, vintageYear, status])
+  // Single-column index for `WHERE "projectId" = $1` project queries (#1692)
+  @@index([projectId], map: "credits_project_id_idx")
   @@index([deletedAt])
   // Performance optimization index for batch lookups
   @@index([projectId, status])  // Optimize batch queries by project and status

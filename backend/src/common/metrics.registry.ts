@@ -17,9 +17,22 @@ export type StatusLabel   = 'success' | 'error';
  */
 class ContractCallsRegistry {
   private readonly counters = new Map<string, number>();
+  /** Named single-value gauges (e.g. reconciliation_mismatches). */
+  private readonly gauges = new Map<string, number>();
 
   private key(contract: ContractLabel, status: StatusLabel): string {
     return `${contract}:${status}`;
+  }
+
+  /** Set a named gauge to a value (reconciliation & similar exporters). */
+  setGauge(name: string, value: number): void {
+    // Prometheus metric names allow [a-zA-Z0-9_:]; keep the text format valid.
+    this.gauges.set(name.replace(/[^a-zA-Z0-9_:]/g, '_'), Number(value) || 0);
+  }
+
+  /** Read a named gauge without modifying it. */
+  getGauge(name: string): number {
+    return this.gauges.get(name) ?? 0;
   }
 
   /** Increment the counter for a specific label combination. */
@@ -57,12 +70,20 @@ class ContractCallsRegistry {
       }
     }
 
+    // Named gauges registered via setGauge, one family per gauge.
+    for (const [name, value] of [...this.gauges].sort(([a], [b]) => a.localeCompare(b))) {
+      lines.push(`# HELP ${name} ${name.replace(/_/g, ' ')} gauge`);
+      lines.push(`# TYPE ${name} gauge`);
+      lines.push(`${name} ${value}`);
+    }
+
     return lines.join('\n') + '\n';
   }
 
-  /** Reset all counters (used in tests). */
+  /** Reset all counters and gauges (used in tests). */
   reset(): void {
     this.counters.clear();
+    this.gauges.clear();
   }
 }
 
