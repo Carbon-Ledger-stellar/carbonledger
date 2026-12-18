@@ -12,6 +12,7 @@ These runbooks apply to a Linux host with Docker Compose v2, access to the targe
 | Rolling update | 10-20 minutes | None when health gates pass | [Rolling update](#rolling-update) |
 | Rollback | 5-15 minutes | None to brief degraded capacity | [Rollback](#rollback) |
 | Disaster recovery | 45-120 minutes | Until restore and verification complete | [Disaster recovery](#disaster-recovery) |
+| Stale Stellar sequence number (`tx_bad_seq`) | 10-30 minutes | On-chain writes from the affected account fail until resolved; reads unaffected | [Stale Stellar sequence number](#stale-stellar-sequence-number-tx_bad_seq) |
 
 Estimates exclude DNS propagation, contract deployment, backup transfer, and time spent waiting for an incident approval.
 
@@ -282,6 +283,95 @@ Verify database connectivity, read-only API requests, frontend-to-backend connec
 4. Record the actual RPO, RTO, restored backup, release, image digests, and any records that require reconciliation.
 5. Schedule a recovery review and update this runbook with any changed commands or ownership details.
 
+## Stale Stellar Sequence Number (`tx_bad_seq`)
+
+Every Stellar account has a sequence number. A transaction is valid only if its sequence is exactly the account's current sequence + 1. If anything else uses the account's next sequence first, the transaction is rejected with `txBAD_SEQ`. A transaction can also expire before it is included; its 30-second time bound (`set_timeout(30)`) then gives `txTOO_LATE`. Both failures are covered here, because the resolution is the same: **rebuild, never resubmit**.
+
+### Symptoms
+
+- Oracle logs show `Transaction failed: <base64 XDR>` (from `build_and_submit` in `oracle/satellite_monitor.py`, and the equivalent path in `oracle/liveness.py`). Decoded, the result code is `tx_bad_seq` or `tx_too_late`.
+- The backend `sendTransaction` call (`backend/src/blockchain/blockchain.service.ts`) returns `status: "ERROR"` with the same result codes.
+- Oracle updates or other contract writes stop landing, while health checks and read endpoints stay green.
+- Failures cluster when several services submit at once (for example, after a restart or during a backlog), or when an operator ran a manual `stellar contract invoke` with a production key.
+
+Decode the result to confirm before acting:
+
+```bash
+XDR='<error_result_xdr from the log>'
+echo "$XDR" | stellar xdr decode --type TransactionResult --input single-base64 --output json-formatted
+# Look for "tx_bad_seq" (stale sequence) or "tx_too_late" (expired time bounds)
+```
+
+### Root cause
+
+The client read the account's sequence number, and something else used that sequence before the transaction landed. In this stack the common causes are:
+
+1. **Concurrent signers on one account.** `oracle_verification`, `oracle_price` and `oracle_satellite`, plus their `*_standby` replicas, all sign with `ORACLE_SECRET_KEY`. Each one calls `load_account`, builds and submits on its own, so two submissions in the same ledger can claim the same sequence. A standby that becomes active while the primary is still submitting has the same effect.
+2. **Manual use of a production key.** An operator ran `stellar contract invoke --source "$ORACLE_SECRET_KEY"` (or the admin key) while the services were running.
+3. **Resubmitting a stored transaction.** A retry sent an old signed XDR rather than rebuilding it. That gives `tx_bad_seq` once the account has moved on, or `tx_too_late` after 30 s.
+4. **Lagging RPC.** `load_account` read from an RPC/Horizon node that is behind the network, so it returned an old sequence.
+
+### Resolution
+
+1. **Identify the account.** Use the source account of the failing transaction, usually `ORACLE_PUBLIC_KEY` and sometimes `ADMIN_PUBLIC_KEY`. Set the environment's Horizon URL (`https://horizon.stellar.org` on mainnet, `https://horizon-testnet.stellar.org` on testnet/staging):
+
+   ```bash
+   export ACCOUNT=G...                  # source account of the failing transaction
+   export HORIZON=https://horizon.stellar.org
+   ```
+
+2. **Stop the contention.** Leave exactly one submitter per account running. Stop the standbys and any manual scripts that use the same key:
+
+   ```bash
+   $COMPOSE stop oracle_verification_standby oracle_price_standby oracle_satellite_standby
+   ```
+
+3. **Fetch the current on-chain sequence** and the most recent transactions from the account:
+
+   ```bash
+   curl -s "$HORIZON/accounts/$ACCOUNT" | jq -r '.sequence'
+   curl -s "$HORIZON/accounts/$ACCOUNT/transactions?order=desc&limit=10" \
+     | jq -r '._embedded.records[] | [.created_at, .source_account_sequence, .successful, .hash] | @tsv'
+   ```
+
+4. **Check whether the intended operation already landed** by matching the hashes above against the oracle logs. If it did, **do not retry**: the update is already on-chain, and a retry would duplicate it.
+
+5. **Check RPC lag** if the sequence the service used is behind the Horizon value. Compare the latest ledger from RPC with the one from Horizon:
+
+   ```bash
+   curl -s -X POST "$STELLAR_RPC_URL" -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"getLatestLedger"}' | jq '.result.sequence'
+   curl -s "$HORIZON/ledgers?order=desc&limit=1" | jq '._embedded.records[0].sequence'
+   ```
+
+   If RPC is more than a few ledgers behind, point `STELLAR_RPC_URL` at a healthy endpoint before continuing.
+
+6. **Reset the client's sequence.** On-chain sequence numbers only move forward, so "resetting" means making the client re-read the current value. The services call `load_account` for every transaction, so restarting the single remaining submitter is enough:
+
+   ```bash
+   $COMPOSE restart oracle_satellite   # or the affected oracle service
+   ```
+
+   Any failed operation must be **rebuilt** through the service's normal path, or for a manual action with a fresh `stellar contract invoke`, which fetches the current sequence itself. Never resubmit a stored signed XDR.
+
+7. **Invalidating in-flight transactions (rare, needs approval on mainnet).** If pre-signed transactions are queued somewhere and must not land, advance the sequence past them with a `BumpSequence` operation. Only do this after the incident owner and a second reviewer approve it:
+
+   ```bash
+   stellar tx new bump-sequence --source "$ACCOUNT_SECRET_FROM_SECRET_MANAGER" \
+     --bump-to <current sequence + N> --network mainnet
+   ```
+
+8. **Verify and restore.** Watch for the next successful transaction from the account (`successful: true` in step 3), confirm the oracle logs show no further `tx_bad_seq`/`tx_too_late`, then start the standbys again (`$COMPOSE start ...`). Record the account, the failing and the successful transaction hashes, and the root cause in the incident ticket.
+
+### Prevention
+
+- **One active submitter per source account.** Standbys must not submit while the primary is healthy. If several services need to write at the same time, give each its own source account (separate keys, or channel accounts) instead of sharing `ORACLE_SECRET_KEY`.
+- **Serialize submissions** within a service: build → sign → submit → wait for a final status before the next transaction from the same account.
+- **Rebuild on retry.** On `tx_bad_seq` or `tx_too_late`, reload the account and rebuild the transaction, with bounded retries and backoff. Alert after repeated failures instead of retrying forever.
+- **Keep time bounds short** (the current 30 s). A stale transaction then expires rather than landing late.
+- **No manual use of service keys** while the services are running. Use a separate operator account for ad hoc invocations.
+- **Monitor** the rate of `tx_bad_seq`/`tx_too_late` in oracle and backend logs, and RPC ledger lag against Horizon. Alert when either rises.
+
 ## Operator Sign-Off
 
 Copy this checklist into the deployment or incident ticket:
@@ -310,7 +400,8 @@ Approved by:
 
 - [Zero-Downtime Deployment](deployment.md)
 - [CarbonLedger Deployment Guide](DEPLOYMENT_GUIDE.md)
-- [Deployment Checklist](../DEPLOYMENT_CHECKLIST.md)
+- [Deployment Checklist](DEPLOYMENT_CHECKLIST.md)
 - [Staging Compose Overlay](../docker-compose.staging.yml)
 - [Production Compose Overlay](../docker-compose.prod.yml)
 - [Deployment Script](../scripts/deploy.sh)
+- [Key Rotation Procedures](KEY_ROTATION_PROCEDURES.md)

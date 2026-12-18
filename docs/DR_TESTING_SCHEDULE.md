@@ -362,6 +362,17 @@ Q3 Backup: September 12, 2026
 Q4 Backup: December 15, 2026
 ```
 
+### Automated Restore Test (monthly)
+
+In addition to the quarterly exercises above, backup restorability is tested automatically:
+
+| Job | Schedule | What it proves | Owner | Evidence |
+|---|---|---|---|---|
+| `carbonledger-restore-test.timer` → `scripts/test-restore-monthly.sh` | 1st of month, 03:00 UTC (production host) | Latest production backup in `daily/` downloads, restores and contains every required table within the 30-minute SLA | Database Administrator | JSON report in `/tmp`, webhook to `RESTORE_TEST_WEBHOOK` |
+| `.github/workflows/restore-test.yml` → `scripts/ci-restore-test.sh` | 1st of month, 04:00 UTC; every PR touching the Prisma schema, migrations or backup/restore scripts; on demand | `backup-db.sh` → `restore-db.sh` round-trips the **current** schema with identical schema and row counts | SRE Lead | `restore-test-report` workflow artifact (90 days) |
+
+A failure of either job is raised as an incident (see [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md)): backups are presumed unrestorable until the cause is fixed and the job passes again. Record each result in [BACKUP_RESTORE.md § Test results](BACKUP_RESTORE.md#test-results). The Q3 "Data Integrity & PITR" exercise remains the production-scale restore test.
+
 ### Notification & Coordination
 
 **6 Weeks Before Test:**

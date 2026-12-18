@@ -1,5 +1,30 @@
 # Project Registration with Documents - Deployment Checklist
 
+## Target Environments
+
+There is **one** staging environment. The former `staging-v1` environment was decommissioned and must not be used; checklist items that pointed at it were skipped silently, which made the checklist look green when it was not. <!-- env-check: historical -->
+
+The endpoints below come from [`.github/environments/staging.yml`](../.github/environments/staging.yml), and CI ([`scripts/check_checklist_env_urls.py`](../scripts/check_checklist_env_urls.py)) fails if this checklist references any other carbonledger host or a decommissioned environment.
+
+| | Staging |
+|---|---|
+| Frontend | https://staging.carbonledger.com |
+| API | https://staging-api.carbonledger.com (base path `/api/v1`, health `/health`) |
+| Grafana | https://grafana-staging.carbonledger.com |
+| Storybook | https://storybook-staging.carbonledger.com |
+| Stellar network | Testnet (`https://soroban-testnet.stellar.org`) |
+| Deployed by | [`.github/workflows/staging.yml`](../.github/workflows/staging.yml) on every push to `develop` (GitHub environment `staging`) |
+| Compose overlay | [`docker-compose.staging.yml`](../docker-compose.staging.yml), env template [`.env.staging.example`](../.env.staging.example) |
+| Host access | SSH using the `STAGING_SSH_HOST` / `STAGING_SSH_USER` secrets of the `staging` GitHub environment. Ask DevOps to be added as a reviewer on that environment. |
+| Dashboards/logs | Grafana staging (above); ask DevOps for an account |
+
+Before starting Stage 2, confirm that the staging endpoints answer. Run this from a machine that can reach staging, because the hosts may not resolve on public DNS:
+
+```bash
+python3 scripts/check_checklist_env_urls.py --live
+```
+
+
 ## Pre-Deployment Review
 
 - [ ] Read `IMPLEMENTATION_SUMMARY.md` for overview
@@ -212,12 +237,24 @@ npm run test:e2e -- projects
 ### Stage 2: Staging Deployment
 
 ```bash
-# 1. Deploy to staging environment
-# 2. Run test suite against staging
-npm run test:e2e -- projects-register-documents --env staging
+# 1. Deploy to staging: merge to `develop`. .github/workflows/staging.yml runs
+#    the test suite, builds images, runs `prisma migrate deploy` on the staging
+#    DB and rolls out. Confirm the run is green in the Actions tab.
+
+# 2. Run the e2e suite for this feature (runs against the CI/local test DB;
+#    Jest's `--env` flag selects a *test environment*, not a deployment target,
+#    so do not pass `--env staging`)
+cd backend && npm run test:e2e -- projects-register-documents && cd ..
 # ✓ All tests pass
 
-# 3. Manual testing in staging
+# 3. Run the smoke suite against staging
+./scripts/run-smoke-tests.sh \
+  --api-url https://staging-api.carbonledger.com/api/v1 \
+  --raw-url https://staging-api.carbonledger.com \
+  --frontend-url https://staging.carbonledger.com
+# ✓ All smoke tests pass
+
+# 4. Manual testing in staging (https://staging.carbonledger.com)
 # - Test with real IPFS/Pinata instance
 # - Test with staging database
 # - Test with staging auth
@@ -232,8 +269,10 @@ npm run test:e2e -- projects-register-documents --env staging
 # - Test with invalid tokens
 ```
 
-- [ ] Deployed to staging
-- [ ] Tests pass in staging
+- [ ] Staging endpoints answer (`check_checklist_env_urls.py --live`)
+- [ ] Deployed to staging (link the green `Deploy Staging` workflow run)
+- [ ] E2E tests pass
+- [ ] Smoke tests pass against https://staging-api.carbonledger.com
 - [ ] Manual testing complete
 - [ ] No issues found
 
@@ -447,6 +486,17 @@ Search patterns:
 - [ ] Documentation reviewed
 - [ ] Stakeholders informed
 
+## DevOps Sign-Off
+
+DevOps must review this checklist each time its environment section changes, and before each production deployment that uses it. Record the review here or in the release issue:
+
+| Item | Reviewer | Date (UTC) |
+|---|---|---|
+| Target Environments table matches `.github/environments/staging.yml` and the live staging hosts | | |
+| No step depends on a decommissioned environment | | |
+| `check_checklist_env_urls.py --live` passed from the staging network | | |
+| Staging access instructions are current | | |
+
 ## Final Checklist Before Deploy
 
 - [ ] All code reviewed and approved
@@ -472,4 +522,4 @@ Search patterns:
 
 **Support Contact**: [Your team contact info]
 
-**Last Updated**: 2026-08-30
+**Last Updated**: 2026-12-18 (environment references updated; DevOps sign-off pending)
