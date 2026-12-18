@@ -138,20 +138,24 @@ rule {
 
 ### Restoring Pause History
 
-Pause history can be restored from any hourly `pause_events` backup, either into the live database or into a scratch database for inspection.
+> **Note:** a dedicated `pause_events`-only restore script has not been written
+> yet. Pause history is restored as part of a full database restore with
+> `scripts/restore-db.sh`, which takes the flags shown below. Restore into a
+> scratch database and copy the `pause_events` rows across if you only need
+> pause history.
 
 ```bash
-# Restore the most recent pause_events backup into the live database
-./scripts/restore-pause-events.sh
+# Restore the most recent full backup into the live database
+./scripts/restore-db.sh
 
-# Restore a specific hourly backup into a scratch database
-./scripts/restore-pause-events.sh \
-  --backup-key s3://bucket/pause-events/2026/08/29/pause_events-14.dump \
+# Restore a specific backup into a scratch database
+./scripts/restore-db.sh \
+  --backup-key "s3://${BACKUP_S3_BUCKET}/daily/2026-08-29T02:00:00Z.dump" \
   --target-db pause_events_restore
 
 # Verify a backup without restoring
-./scripts/restore-pause-events.sh \
-  --backup-key s3://bucket/pause-events/2026/08/29/pause_events-14.dump \
+./scripts/restore-db.sh \
+  --backup-key "s3://${BACKUP_S3_BUCKET}/daily/2026-08-29T02:00:00Z.dump" \
   --verify-only
 ```
 
@@ -164,10 +168,10 @@ Pause history can be restored from any hourly `pause_events` backup, either into
 
 ### Tested Restoration Process
 
-The pause-events restore path is validated on a recurring schedule so the audit trail is provably recoverable:
+Pause history is covered by the full-database restore test. A pause-events-specific test (asserting the checks below against the hourly `pause_events` backups) has not been written yet:
 
-- **Monthly restore test**: `scripts/test-restore-pause-events-monthly.sh` runs on the 1st of each month at 03:00 UTC.
-- The test downloads the latest hourly `pause_events` backup, restores it into a temporary database, and asserts:
+- **Monthly restore test**: `scripts/test-restore-monthly.sh` runs on the 1st of each month at 03:00 UTC and restores the latest full backup into a temporary database.
+- The planned pause-events test would restore the latest hourly `pause_events` backup and assert:
   - `pg_restore --list` succeeds (backup is not corrupt)
   - The restored `pause_events` row count matches the count recorded at backup time
   - The most recent `pause_events` row timestamp is within the expected hourly window

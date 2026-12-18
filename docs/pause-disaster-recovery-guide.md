@@ -81,7 +81,7 @@ Stellar's ledger is itself an immutable distributed record. Every committed tran
 
 ```bash
 #!/bin/bash
-# scripts/backup-pause-state.sh
+# backup-pause-state.sh — save this snippet locally; it is not shipped in scripts/
 set -euo pipefail
 
 NETWORK="${STELLAR_NETWORK:-testnet}"
@@ -134,10 +134,10 @@ The PostgreSQL database tracks:
 - The pause event ingestion table (`contract_events`) that mirrors on-chain events.
 - User-facing state (listings, retirements, certificates) that must stay consistent with on-chain data.
 
-**Automated daily backup (already configured in `scripts/db-backup.sh`):**
+**Automated daily backup (already configured in `scripts/backup-db.sh`, which uploads to S3 — the core of it is):**
 
 ```bash
-# scripts/db-backup.sh — existing script, runs via cron
+# Excerpt of scripts/backup-db.sh — runs via cron
 pg_dump \
   --host="$DB_HOST" \
   --username="$DB_USER" \
@@ -151,7 +151,7 @@ pg_dump \
 
 ```bash
 #!/bin/bash
-# scripts/backup-pre-pause.sh
+# backup-pre-pause.sh — save this snippet locally; it is not shipped in scripts/
 set -euo pipefail
 
 TIMESTAMP=$(date -u +"%Y%m%dT%H%M%SZ")
@@ -351,7 +351,7 @@ Untested backups are not backups. The following schedule ensures all backup and 
 
 ```bash
 #!/bin/bash
-# scripts/weekly-restore-drill.sh
+# weekly-restore-drill.sh — save this snippet locally; it is not shipped in scripts/
 set -euo pipefail
 
 LATEST_BACKUP=$(ls -t backups/postgres/carbonledger_*.dump | head -1)
@@ -399,15 +399,14 @@ echo "Weekly DR drill complete. Results logged to backups/dr-drill-results/"
 
 1. Export current on-chain pause state to staging:
    ```bash
-   NETWORK=testnet ./scripts/backup-pause-state.sh
+   NETWORK=testnet ./backup-pause-state.sh   # snippet from "Export current pause state" above
    ```
 
 2. Restore the latest weekly database backup to staging PostgreSQL.
 
 3. Deploy staging contracts to testnet with known state:
    ```bash
-   cd contracts
-   ./scripts/deploy-staging.sh
+   ./scripts/deploy-testnet.sh   # run from the repository root
    ```
 
 4. Execute a simulated pause:
@@ -579,7 +578,7 @@ After an incident, export all pause-related events and cross-reference with the 
 
 ```bash
 #!/bin/bash
-# scripts/verify-pause-audit-trail.sh
+# verify-pause-audit-trail.sh — save this snippet locally; it is not shipped in scripts/
 set -euo pipefail
 
 NETWORK="${STELLAR_NETWORK:-testnet}"
@@ -789,7 +788,7 @@ Use this checklist before declaring the incident resolved and lifting the pause.
 
 - [ ] Root cause identified and documented.
 - [ ] Fix deployed (contract upgrade, off-chain patch, or confirmation of no exploit).
-- [ ] Pre-unpause database backup created (`scripts/backup-pre-pause.sh`).
+- [ ] Pre-unpause database backup created (`backup-pre-pause.sh` snippet above, or `scripts/backup-db.sh`).
 - [ ] Data consistency check passed (`npm run script:verify-pause-consistency`).
 - [ ] No orphaned minting or retirement records in the database during the pause window.
 - [ ] Pending queue transactions reviewed; eligible items re-queued, ineligible items cancelled.
