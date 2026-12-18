@@ -16,8 +16,8 @@ The `pause_events` table is the audit trail for all pause/resume actions and mus
 
 - [x] **Pause events backed up hourly** - `scripts/backup-pause-events.sh` runs `pg_dump --table=pause_events` hourly via `carbonledger-pause-events-backup.timer`
 - [x] **Backup retention: 1 year** - S3 lifecycle rule expires `pause-events/` objects after 365 days
-- [x] **Can restore pause history from backups** - `scripts/restore-pause-events.sh` restores into `pause_events` (or a target table for verification)
-- [x] **Tested restoration process** - `scripts/test-restore-pause-events.sh` restores the latest hourly backup into a scratch table and validates row counts
+- [ ] **Can restore pause history from backups** - a dedicated `pause_events` restore script has not been written yet. Until it is, `scripts/restore-db.sh` restores a full database backup (which includes `pause_events`) into a target database
+- [ ] **Tested restoration process** - a pause-events-specific restore test has not been written yet. `scripts/test-restore-monthly.sh` tests full database restores, `pause_events` included
 
 ### Hourly Backup
 
@@ -44,17 +44,14 @@ The `pause_events` table is the audit trail for all pause/resume actions and mus
 
 ### Restoration
 
-- [x] Restore script (`scripts/restore-pause-events.sh`)
-  - Downloads the selected hourly backup from S3
-  - Verifies backup integrity before restoring
-  - Restores into `pause_events` (or `--target-table` for verification)
-  - Supports `--backup-key` to pick a specific hourly backup
+- [ ] Dedicated pause-events restore script (not yet written)
+  - Interim: `scripts/restore-db.sh` downloads a backup from S3, verifies it
+    with `pg_restore --list`, and restores into `--target-db`
+  - Supports `--backup-key` to pick a specific backup and `--verify-only`
 
-- [x] Restoration test (`scripts/test-restore-pause-events.sh`)
-  - Finds the latest hourly pause-events backup
-  - Restores into a scratch table
-  - Compares row counts against the source table
-  - Cleans up the scratch table
+- [ ] Dedicated pause-events restoration test (not yet written)
+  - Interim: `scripts/test-restore-monthly.sh` restores the latest full backup
+    into a temporary database and validates it
 
 ### Verification Commands
 
@@ -65,11 +62,11 @@ bash scripts/backup-pause-events.sh
 # List hourly pause-events backups
 aws s3 ls s3://${BACKUP_S3_BUCKET}/pause-events/ --recursive
 
-# Restore pause history from the latest backup
-bash scripts/restore-pause-events.sh --target-table pause_events_restore_check
+# Restore the latest full backup (includes pause_events) into a scratch database
+bash scripts/restore-db.sh --target-db pause_events_restore_check
 
-# Validate the restoration process
-bash scripts/test-restore-pause-events.sh
+# Validate the restoration process (full database restore test)
+bash scripts/test-restore-monthly.sh
 ```
 
 ## 📋 Implementation Checklist
