@@ -8,6 +8,18 @@ HEALTH_URL=${HEALTH_URL:-https://carbonledger.com/health}
 CANARY_STAGES=${CANARY_STAGES:-5,25,50,100}
 ROLLBACK_TIMEOUT=${ROLLBACK_TIMEOUT:-300s}
 
+# Reject mutable or untagged image references. IMAGE must be a digest
+# (e.g. repo@sha256:...) or a semver tag (e.g. repo:1.2.3) injected by CI.
+if [[ "$IMAGE" == *:latest ]]; then
+  echo "ERROR: IMAGE must not use the mutable ':latest' tag. Provide an immutable digest or semver tag injected by CI (e.g. carbonledger/backend@sha256:<digest> or carbonledger/backend:1.2.3)." >&2
+  exit 1
+fi
+if [[ "$IMAGE" != *@sha256:* && ! "$IMAGE" =~ :[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+  echo "ERROR: IMAGE '${IMAGE}' lacks an immutable tag or digest. IMAGE must be a digest (repo@sha256:...) or semver tag (repo:1.2.3) injected by CI." >&2
+  exit 1
+fi
+=======
+
 rollback() {
   echo "Canary failed; routing traffic to the stable deployment."
   kubectl annotate ingress backend-canary -n "$NAMESPACE" \
@@ -21,6 +33,7 @@ node ./scripts/canary-rollout.js "$(printf '%s' "$CANARY_STAGES" >/dev/null)"
 
 sed "s|image: .*carbonledger/backend:.*|image: ${IMAGE}|" \
   deploy/kubernetes/canary-pause.yaml | kubectl apply -n "$NAMESPACE" -f -
+kubectl set image deployment/backend-canary backend="${IMAGE}" -n "$NAMESPACE"
 kubectl rollout status deployment/backend-canary -n "$NAMESPACE" --timeout="$ROLLBACK_TIMEOUT"
 
 IFS=',' read -ra STAGES <<< "$CANARY_STAGES"

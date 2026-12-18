@@ -21,11 +21,17 @@
  *   spike               — sudden spike to 1000 VUs for 60 s, then back to 0
  *   purchase_soak       — 50 VUs continuously purchasing for 10 minutes
  *   bulk_retirement     — 10 VUs submitting 10-item bulk retirements (ESG rush)
+ *   resource_limit_validation — sustained high-VU load used to validate the
+ *                        Kubernetes CPU/memory requests & limits on the backend
+ *                        Deployment (issue #1782). Records p95 latency
+ *                        degradation and error rate so pod-level saturation
+ *                        (CPU throttling / OOMKill) can be detected.
  *
  * Thresholds (acceptance criteria):
  *   • p95 < 500 ms at 100 VUs  (baseline_100 scenario)
  *   • p99 < 2000 ms overall
  *   • error_rate < 1%
+ *   • resource_limit_validation: p95 < 1000 ms, p99 < 3000 ms, error_rate < 1%
  *
  * Prerequisites:
  *   1. Run scripts/seed-loadtest.sh to populate listings and credit batches.
@@ -45,6 +51,34 @@
  *   k6 run \
  *     --out json=load-tests/results/run-$(date +%Y%m%d-%H%M%S).json \
  *     load-tests/load-test.js
+ *
+ * ── Validating Kubernetes resource limits (issue #1782) ───────────────────────
+ *
+ * The `resource_limit_validation` scenario is skipped by default so the standard
+ * suite is unaffected. Enable it explicitly against the cluster:
+ *
+ *   k6 run \
+ *     -e BASE_URL=https://staging.carbonledger.io \
+ *     -e JWT=eyJ... \
+ *     -e RUN_RESOURCE_LIMIT_VALIDATION=true \
+ *     load-tests/load-test.js
+ *
+ * While it runs, watch the backend pods for saturation signals:
+ *
+ *   kubectl -n carbonledger get pods -l app=backend -w
+ *   kubectl -n carbonledger top pods -l app=backend
+ *   kubectl -n carbonledger describe pod -l app=backend | grep -A5 "Limits"
+ *   # CPU throttling (should stay low; sustained throttling => raise CPU limit)
+ *   kubectl -n carbonledger exec deploy/backend -- \
+ *     cat /sys/fs/cgroup/cpu.stat
+ *   # OOMKills / restarts (must be 0; any restart => raise memory limit)
+ *   kubectl -n carbonledger get pods -l app=backend \
+ *     -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[*].restartCount}{"\n"}{end}'
+ *
+ * Pass criteria: the scenario's thresholds hold (p95 < 1000 ms, p99 < 3000 ms,
+ * error_rate < 1%), no pod restarts/OOMKills occur, and CPU throttling stays
+ * below ~5% of periods. If limits are hit, adjust the Deployment's
+ * resources.requests/limits and the HorizontalPodAutoscaler targets, then re-run.
  */
 
 import http from "k6/http";
@@ -58,6 +92,12 @@ import exec from "k6/execution";
 const BASE_URL = __ENV.BASE_URL || "http://localhost:3001";
 const API = `${BASE_URL}/api/v1`;
 const JWT = __ENV.JWT || "";
+
+// Opt-in flag for the Kubernetes resource-limit validation scenario (issue #1782).
+const RUN_RESOURCE_LIMIT_VALIDATION =
+  (__ENV.RUN_RESOURCE_LIMIT_VALIDATION || "false").toLowerCase() === "true";
+// Sustained VU count used to exercise the configured CPU/memory limits.
+const RESOURCE_LIMIT_VUS = Number(__ENV.RESOURCE_LIMIT_VUS || 300);
 
 // Seed data: populated by scripts/seed-loadtest.sh
 let SEED = {
@@ -180,6 +220,29 @@ export const options = {
       tags: { scenario: "bulk_retirement" },
       startTime: "5m",
     },
+
+    // ── Scenario 6: Resource-limit validation (issue #1782) ──────────────────
+    // Opt-in only (RUN_RESOURCE_LIMIT_VALIDATION=true). Ramps to a sustained
+    // high VU count to push the backend pods against their configured
+    // CPU/memory limits and surface saturation via latency degradation and
+    // error rate. Runs in isolation (startTime 0) so results are not polluted
+    // by the other scenarios.
+    ...(RUN_RESOURCE_LIMIT_VALIDATION
+      ? {
+          resource_limit_validation: {
+            executor: "ramping-vus",
+            startVUs: 0,
+            stages: [
+              { duration: "1m", target: RESOURCE_LIMIT_VUS },
+              { duration: "5m", target: RESOURCE_LIMIT_VUS },
+              { duration: "1m", target: 0 },
+            ],
+            gracefulRampDown: "30s",
+            tags: { scenario: "resource_limit_validation" },
+            startTime: "0s",
+          },
+        }
+      : {}),
   },
 
   thresholds: {
@@ -211,6 +274,20 @@ export const options = {
 
     // ── Overall p99 guard ─────────────────────────────────────────────────────
     http_req_duration: ["p(99)<2000"],
+
+    // ── Resource-limit validation thresholds (issue #1782) ────────────────────
+    // Only enforced when the scenario is enabled. Latency is allowed to degrade
+    // somewhat under sustained saturation, but must stay bounded and error-free.
+    ...(RUN_RESOURCE_LIMIT_VALIDATION
+      ? {
+          "http_req_duration{scenario:resource_limit_validation}": [
+            "p(95)<1000",
+            "p(99)<3000",
+          ],
+          "http_req_failed{scenario:resource_limit_validation}": ["rate<0.01"],
+          "error_rate{scenario:resource_limit_validation}": ["rate<0.01"],
+        }
+      : {}),
   },
 };
 
@@ -578,6 +655,18 @@ function runBulkRetirement(data) {
   sleep(2 + Math.random() * 3);
 }
 
+/**
+ * Resource-limit validation (issue #1782): sustained mixed traffic at a high
+ * VU count to exercise the backend's configured CPU/memory limits. Uses the
+ * same mixed read/write mix as the baseline so latency degradation and error
+ * rate are directly comparable to the baseline_100 results.
+ */
+function runResourceLimitValidation(data) {
+  group("resource_limit_validation", () => {
+    runMixedTraffic(data);
+  });
+}
+
 // ── Main entry point ─────────────────────────────────────────────────────────
 
 export default function (data) {
@@ -595,6 +684,9 @@ export default function (data) {
     case "bulk_retirement":
       runBulkRetirement(data);
       break;
+    case "resource_limit_validation":
+      runResourceLimitValidation(data);
+      break;
     default:
       runMixedTraffic(data);
   }
@@ -611,6 +703,14 @@ export function teardown(data) {
   console.log("  • error_rate — target: < 1%");
   console.log("  • purchase_error_rate — target: < 1%");
   console.log("  • retirement_error_rate — target: < 1%");
+  if (RUN_RESOURCE_LIMIT_VALIDATION) {
+    console.log(
+      `  • resource_limit_validation (${RESOURCE_LIMIT_VUS} VUs) — p95 < 1000ms, p99 < 3000ms, error_rate < 1%`
+    );
+    console.log(
+      "    Check pods for restarts/OOMKills and CPU throttling (see header docs)."
+    );
+  }
   console.log("\nFor profiling, start the backend with:");
   console.log("  node --prof dist/main.js");
   console.log("Then after the test run:");

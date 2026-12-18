@@ -69,6 +69,10 @@ jobs:
       backend_image: ${{ steps.backend.outputs.image }}
       frontend_image: ${{ steps.frontend.outputs.image }}
       contracts_image: ${{ steps.contracts.outputs.image }}
+      backend_digest: ${{ steps.backend.outputs.digest }}
+      frontend_digest: ${{ steps.frontend.outputs.digest }}
+      contracts_digest: ${{ steps.contracts.outputs.digest }}
+      image_tag: ${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v3
@@ -93,7 +97,6 @@ jobs:
           sbom: true
           tags: |
             ${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_BACKEND }}:${{ github.sha }}
-            ${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_BACKEND }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -107,7 +110,6 @@ jobs:
           sbom: true
           tags: |
             ${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_FRONTEND }}:${{ github.sha }}
-            ${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_FRONTEND }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -121,14 +123,35 @@ jobs:
           sbom: true
           tags: |
             ${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_CONTRACTS }}:${{ github.sha }}
-            ${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_CONTRACTS }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  policy-check:
+    name: Image Tag Policy Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Disallow mutable latest image tags
+        run: |
+          set -euo pipefail
+          # Fail if any production manifest or workflow references a mutable
+          # ":latest" image tag. Deployments must use immutable SHA/digest tags.
+          MATCHES=$(grep -rnE 'image:[[:space:]]*[^[:space:]]+:latest\b|:[[:space:]]*latest\b' \
+            docker-compose.prod.yml \
+            deploy/kubernetes/*.yaml \
+            .github/workflows/deploy.yml || true)
+          if [ -n "${MATCHES}" ]; then
+            echo "::error::Mutable ':latest' image tags are disallowed:"
+            echo "${MATCHES}"
+            exit 1
+          fi
+          echo "No mutable ':latest' image tags found."
 
   migrate:
     name: Database Migrations
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, policy-check]
     environment: staging
     permissions:
       contents: read
@@ -347,6 +370,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      # Immutable image tag injected at deploy time. Rollbacks target a
+      # specific SHA tag (see scripts/rollback.sh).
+      IMAGE_TAG: ${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v3
@@ -391,11 +418,15 @@ jobs:
           fi
 
       - name: Deploy to Kubernetes
+        env:
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           # The canary is kept at 100% only until the stable deployment has
           # been replaced. During promotion no client sees a mixed stable image.
-          kubectl set image deployment/backend backend=${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_BACKEND }}:${{ github.sha }} -n carbonledger
-          kubectl set image deployment/frontend frontend=${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_FRONTEND }}:${{ github.sha }} -n carbonledger
+          # IMAGE_TAG is an immutable SHA tag injected at deploy time.
+          kubectl set image deployment/backend backend=${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_BACKEND }}:${IMAGE_TAG} -n carbonledger
+          kubectl set image deployment/frontend frontend=${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_FRONTEND }}:${IMAGE_TAG} -n carbonledger
+          kubectl set image deployment/backend-canary backend=${{ env.DOCKER_REGISTRY }}/${{ env.DOCKER_IMAGE_BACKEND }}:${IMAGE_TAG} -n carbonledger
           kubectl rollout status deployment/backend -n carbonledger --timeout=5m
           kubectl rollout status deployment/frontend -n carbonledger --timeout=5m
           kubectl annotate ingress backend-canary -n carbonledger \
@@ -449,6 +480,7 @@ jobs:
           fi
           if [ "${AUTO_ROLLBACK}" = "true" ]; then
             echo "AUTO_ROLLBACK_ON_SMOKE_FAILURE is enabled — triggering rollback."
+            # Rollback targets the previous immutable image tag, never :latest.
             bash scripts/rollback.sh production
           fi
           exit 1

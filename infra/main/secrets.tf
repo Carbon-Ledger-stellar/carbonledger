@@ -82,6 +82,7 @@ resource "aws_security_group_rule" "redis_from_rotation_lambda" {
 resource "aws_secretsmanager_secret" "postgres" {
   name                    = "${local.name}/postgres-credentials"
   recovery_window_in_days = 7
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = { Name = "${local.name}-postgres-secret" }
 }
 
@@ -103,6 +104,7 @@ resource "aws_secretsmanager_secret_version" "postgres" {
 resource "aws_secretsmanager_secret" "redis" {
   name                    = "${local.name}/redis-password"
   recovery_window_in_days = 7
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = { Name = "${local.name}-redis-secret" }
 }
 
@@ -123,6 +125,7 @@ resource "aws_secretsmanager_secret_version" "redis" {
 resource "aws_secretsmanager_secret" "jwt" {
   name                    = "${local.name}/jwt-secret"
   recovery_window_in_days = 7
+  kms_key_id              = aws_kms_key.secrets.arn
   tags                    = { Name = "${local.name}-jwt-secret" }
 }
 
@@ -327,4 +330,135 @@ resource "aws_secretsmanager_secret_rotation" "postgres" {
   rotation_lambda_arn = aws_serverlessapplicationrepository_cloudformation_stack.rotate_postgres.outputs["RotationLambdaARN"]
   # Quarterly rotation per issue #1066 acceptance criteria (rotate secrets quarterly)
   rotation_rules { automatically_after_days = 90 }
+}
+
+############################################
+# Encryption at rest — customer-managed KMS key for all secrets
+# (issue #1783). Secrets Manager encrypts with this key instead of the
+# AWS-managed default, and the key policy grants the rotation Lambdas
+# and the External Secrets Operator access to decrypt.
+############################################
+
+data "aws_iam_policy_document" "secrets_kms" {
+  statement {
+    sid       = "EnableRootAccountAccess"
+    actions   = ["kms:*"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+  statement {
+    sid       = "AllowRotationLambdasDecrypt"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = [aws_iam_role.rotation_lambda.arn]
+    }
+  }
+  statement {
+    sid       = "AllowExternalSecretsOperatorDecrypt"
+    actions   = ["kms:Decrypt", "kms:DescribeKey"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = [aws_iam_role.external_secrets_operator.arn]
+    }
+  }
+}
+
+resource "aws_kms_key" "secrets" {
+  description             = "${local.name} Secrets Manager encryption key"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+  policy                  = data.aws_iam_policy_document.secrets_kms.json
+  tags                    = { Name = "${local.name}-secrets-kms" }
+}
+
+resource "aws_kms_alias" "secrets" {
+  name          = "alias/${local.name}-secrets"
+  target_key_id = aws_kms_key.secrets.key_id
+}
+
+############################################
+# External Secrets Operator (ESO) — Kubernetes secret delivery
+#
+# DATABASE_URL and JWT_SECRET MUST be sourced from the Secrets Manager
+# secrets above (via ESO ExternalSecret resources) and injected into
+# Kubernetes Secrets — never into ConfigMaps. ConfigMaps are not
+# encrypted at rest and are readable by anyone with cluster read access.
+#
+# The ESO service account (namespace "external-secrets", name
+# "external-secrets") assumes the role below via IRSA to read the
+# postgres and jwt secrets.
+############################################
+
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "eso_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.eks.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:sub"
+      values   = ["system:serviceaccount:external-secrets:external-secrets"]
+    }
+  }
+}
+
+resource "aws_iam_role" "external_secrets_operator" {
+  name               = "${local.name}-external-secrets-operator"
+  assume_role_policy = data.aws_iam_policy_document.eso_assume.json
+  tags               = { Name = "${local.name}-external-secrets-operator" }
+}
+
+data "aws_iam_policy_document" "eso_secrets_read" {
+  statement {
+    sid = "ReadAppSecrets"
+    actions = [
+      "secretsmanager:GetSecretValue",
+      "secretsmanager:DescribeSecret",
+    ]
+    resources = [
+      aws_secretsmanager_secret.postgres.arn,
+      aws_secretsmanager_secret.jwt.arn,
+    ]
+  }
+  statement {
+    sid       = "DecryptAppSecrets"
+    actions   = ["kms:Decrypt", "kms:DescribeKey"]
+    resources = [aws_kms_key.secrets.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "eso_secrets_read" {
+  name   = "${local.name}-eso-secrets-read"
+  role   = aws_iam_role.external_secrets_operator.id
+  policy = data.aws_iam_policy_document.eso_secrets_read.json
+}
+
+############################################
+# Outputs consumed by the Kubernetes manifests / ESO ExternalSecret
+# definitions. These are secret ARNs only — never secret values.
+############################################
+
+output "postgres_secret_arn" {
+  description = "ARN of the Secrets Manager secret backing DATABASE_URL (consumed by External Secrets Operator)"
+  value       = aws_secretsmanager_secret.postgres.arn
+}
+
+output "jwt_secret_arn" {
+  description = "ARN of the Secrets Manager secret backing JWT_SECRET (consumed by External Secrets Operator)"
+  value       = aws_secretsmanager_secret.jwt.arn
+}
+
+output "external_secrets_operator_role_arn" {
+  description = "IAM role ARN for the External Secrets Operator service account (IRSA)"
+  value       = aws_iam_role.external_secrets_operator.arn
 }
