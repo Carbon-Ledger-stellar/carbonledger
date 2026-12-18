@@ -9,7 +9,7 @@ Complete guide for running CarbonLedger locally with Docker Compose.
 cp .env.example .env
 
 # 2. Start all services
-docker-compose up --build
+docker compose up --build
 
 # 3. Verify all services are healthy
 docker-compose ps
@@ -210,7 +210,7 @@ docker-compose restart
 docker-compose restart backend
 
 # Restart and rebuild
-docker-compose up --build backend
+docker compose up --build backend
 ```
 
 ### Stop and Clean
@@ -252,7 +252,7 @@ docker volume inspect carbonledger_postgres_data
 
 # Remove and recreate
 docker-compose down -v
-docker-compose up postgres
+docker compose up postgres
 ```
 
 ### Redis connection issues

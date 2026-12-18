@@ -19,6 +19,7 @@ describe('Auth Integration Tests (e2e)', () => {
   });
 
   describe('POST /auth/login', () => {
+    // @ac AC-AUTH-01
     it('should issue JWT for valid signature (public key)', async () => {
       const response = await request(app.getHttpServer())
         .post('/auth/login')
@@ -33,6 +34,7 @@ describe('Auth Integration Tests (e2e)', () => {
       expect(response.body.access_token.length).toBeGreaterThan(0);
     });
 
+    // @ac AC-AUTH-02
     it('should return 401 for invalid signature (missing publicKey)', async () => {
       await request(app.getHttpServer())
         .post('/auth/login')
@@ -115,12 +117,14 @@ describe('Auth Integration Tests (e2e)', () => {
       expect(response.body).toBeDefined();
     });
 
+    // @ac AC-AUTH-02
     it('should reject requests without token', async () => {
       await request(app.getHttpServer())
         .get('/verifiers')
         .expect(401);
     });
 
+    // @ac AC-AUTH-02
     it('should reject requests with invalid token', async () => {
       await request(app.getHttpServer())
         .get('/verifiers')

@@ -36,15 +36,15 @@ flowchart TD
     Frontend -->|HTTP/HTTPS| Backend
     Backend -->|Prisma ORM| PostgreSQL
     Backend -->|Redis Client| Redis
-    Backend -->|IPFS API (Pinata)| IPFS
+    Backend -->|"IPFS API (Pinata)"| IPFS
     Backend -->|Stellar SDK| Stellar
     Stellar -->|Contract Calls| Soroban
-    Oracle -->|Stellar SDK (py-stellar-base)| Stellar
+    Oracle -->|"Stellar SDK (py-stellar-base)"| Stellar
     Oracle -->|Database Driver| PostgreSQL
-    Oracle -->|HTTP/Webhooks| ExternalServices[External Services (Satellite, Price Feeds)]
+    Oracle -->|HTTP/Webhooks| ExternalServices["External Services (Satellite, Price Feeds)"]
     Backend -->|Reads Oracle Data| PostgreSQL
-    Frontend -->|Stellar SDK (@stellar/stellar-sdk, freighter)| Stellar
-    Frontend -->|Wallet API (Freighter)| Stellar
+    Frontend -->|"Stellar SDK (@stellar/stellar-sdk, freighter)"| Stellar
+    Frontend -->|"Wallet API (Freighter)"| Stellar
 
     %% Style classes
     classDef frontend fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;

@@ -6,8 +6,6 @@
 # - Provides isolated testing without affecting shared testnet environment
 # - Includes enhanced logging and monitoring for staging validation
 
-version: "3.9"
-
 services:
   # ── Staging Database (separate from testnet) ─────────────────────────────────
   postgres:

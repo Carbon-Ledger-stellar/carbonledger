@@ -10,6 +10,7 @@ This guide walks through integrating the new temporal tables, ADRs, database sch
 4. [Testing Integration](#testing-integration)
 5. [Performance Verification](#performance-verification)
 6. [Deployment Checklist](#deployment-checklist)
+7. [Design References](#design-references)
 
 ---
 
@@ -840,6 +841,29 @@ for (let i = 0; i < projects.length; i += batchSize) {
   console.log(`Backfilled ${i + batchSize} / ${projects.length}`);
 }
 ```
+
+---
+
+## Design References
+
+All design references for this guide are committed to [`docs/assets/`](./assets/), so you can view them without a Figma or other design-tool login.
+
+### System architecture
+
+![CarbonLedger system architecture](./assets/architecture.svg)
+
+Source: [`docs/assets/src/architecture.mmd`](./assets/src/architecture.mmd)
+
+### Temporal table versioning flow
+
+![Temporal table versioning sequence](./assets/temporal-versioning.svg)
+
+Source: [`docs/assets/src/temporal-versioning.mmd`](./assets/src/temporal-versioning.mmd)
+
+Related: [ADR-009 — Temporal tables for history](./adr/ADR-009-temporal-tables-history.md)
+
+> **Design file access policy:** guides must embed committed SVG/PNG exports, not links to
+> design files that need a login. See [`docs/assets/README.md`](./assets/README.md#design-file-access-policy).
 
 ---
 

@@ -20,6 +20,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
   });
 
   describe('GET /certificates/:retirementId', () => {
+    // @ac AC-CERT-01
     it('should retrieve certificate metadata for retired credit', async () => {
       const response = await request(app.getHttpServer())
         .get('/certificates/RET001')
@@ -38,6 +39,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
       expect(Array.isArray(response.body.serialNumbers)).toBe(true);
     });
 
+    // @ac AC-CERT-02
     it('should return 404 for non-existent retirement', async () => {
       const response = await request(app.getHttpServer())
         .get('/certificates/NONEXISTENT')
@@ -72,6 +74,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
       expect(response.body.length).toBeGreaterThan(500); // PDF should have content
     });
 
+    // @ac AC-CERT-02
     it('should return 404 for non-existent retirement PDF', async () => {
       await request(app.getHttpServer())
         .get('/certificates/NONEXISTENT/pdf')
@@ -104,6 +107,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
       expect(response.body).toHaveProperty('failedAt');
     });
 
+    // @ac AC-CERT-02
     it('should return 404 for non-existent retirement status', async () => {
       await request(app.getHttpServer())
         .get('/certificates/NONEXISTENT/status')
@@ -121,6 +125,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
   });
 
   describe('Full generate → status → PDF retrieval flow', () => {
+    // @ac AC-CERT-01
     it('should complete the full certificate generation lifecycle', async () => {
       // 1. Verify initial status is pending
       const status1 = await request(app.getHttpServer())
@@ -163,6 +168,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
   });
 
   describe('Certificate Data Integrity', () => {
+    // @ac AC-CERT-03
     it('should include all required fields for PDF certificate generation', async () => {
       const response = await request(app.getHttpServer())
         .get('/certificates/RET001')
@@ -189,6 +195,7 @@ describe('Certificate Generation & Retrieval Integration Tests (e2e)', () => {
       });
     });
 
+    // @ac AC-CERT-03
     it('should return valid serial numbers and range', async () => {
       const response = await request(app.getHttpServer())
         .get('/certificates/RET001')

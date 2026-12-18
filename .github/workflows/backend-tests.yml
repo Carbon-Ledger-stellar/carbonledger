@@ -57,6 +57,9 @@ jobs:
           cp .env.test .env
           echo "DATABASE_URL=postgresql://testuser:testpass@localhost:5433/carbonledger_test?schema=public" >> .env
 
+      - name: Check acceptance-criteria traceability matrix
+        run: node scripts/generate-traceability-matrix.js --check
+
       - name: Lint Prisma migrations
         working-directory: ./backend
         run: npm run migrate:lint
