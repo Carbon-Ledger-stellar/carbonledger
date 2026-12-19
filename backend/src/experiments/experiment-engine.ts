@@ -75,14 +75,7 @@ export interface Assignment {
 const BUCKETS = 10_000;
 
 /** Deterministic bucket in [0, 10000) for a subject. */
-export function bucketFor(purpose: string, def: ExperimentDefinition): number {
-  const hash = createHash('sha256')
-    .update(`${purpose}:${def.key}`)
-    .digest('hex');
-  // Use first 8 hex characters to get a deterministic integer
-  const num = parseInt(hash.slice(0, 8), 16);
-  return num % BUCKETS;
-}ntDefinition, subject: string): number {
+export function bucketFor(purpose: string, def: ExperimentDefinition, subject: string): number {
   const digest = createHash('sha256').update(`${purpose}:${def.key}:${def.salt}:${subject}`).digest('hex');
   return parseInt(digest.slice(0, 8), 16) % BUCKETS;
 }
