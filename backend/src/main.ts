@@ -8,6 +8,10 @@ import * as express from 'express';
 import { StellarNetworkService } from './common/stellar-network.service';
 import { contractCallsRegistry, poolMetricsRegistry } from './common/metrics.registry';
 import { ValidationExceptionFilter } from './common/validation-exception.filter';
+import {
+  createGracefulShutdownController,
+  takeOverShutdownSignals,
+} from './common/graceful-shutdown';
 
 /**
  * Enhanced JSON logger with correlation ID support.
@@ -93,6 +97,17 @@ async function bootstrap() {
     next();
   });
 
+  // Graceful shutdown (issue #1695): count in-flight requests so SIGTERM can
+  // drain them before the database is disconnected.
+  const shutdown = createGracefulShutdownController(app);
+  app.use(shutdown.middleware);
+
+  // Enable Nest lifecycle hooks (beforeApplicationShutdown / shutdown) so that
+  // Prisma, Redis and BullMQ teardown runs on app.close(). The default signal
+  // listeners Nest installs here are replaced below: they close the database
+  // before in-flight requests have finished.
+  app.enableShutdownHooks();
+
   const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
     : [process.env.FRONTEND_URL || 'http://localhost:3000'];
@@ -117,8 +132,19 @@ async function bootstrap() {
     res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
-  // Readiness — DB, Redis and Stellar connectivity must be reachable
+  // Readiness — DB, Redis and Stellar connectivity must be reachable.
+  // While draining (post-SIGTERM) this reports 503 so the load balancer /
+  // kubelet stops routing new requests to this pod.
   httpAdapter.get('/health/ready', async (_req: any, res: any) => {
+    if (shutdown.isShuttingDown()) {
+      res.status(503).json({
+        status: 'shutting_down',
+        checks: {},
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
     const checks: Record<string, string> = {};
     let healthy = true;
 
@@ -184,6 +210,11 @@ async function bootstrap() {
   });
 
   await app.listen(process.env.PORT ?? 3001);
+
+  // SIGTERM/SIGINT: drain in-flight HTTP requests (up to 30 s), then close
+  // the app, which disconnects Prisma/Redis and stops BullMQ workers.
+  // Kubernetes terminationGracePeriodSeconds must exceed this window (35 s).
+  takeOverShutdownSignals((signal) => shutdown.shutdownGracefully(signal));
 }
 
 process.on('unhandledRejection', (reason) => {

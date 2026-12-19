@@ -5,6 +5,8 @@ version: "3.9"
 services:
   backend:
     restart: always
+    # Keep the container grace period above the backend drain window (30 s)
+    stop_grace_period: 35s
     deploy:
       replicas: 2
       update_config:
