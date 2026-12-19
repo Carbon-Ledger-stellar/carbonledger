@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { RedisService } from '../redis.service';
 import { getRouteTier, getTierConfig, RateLimitTierName } from './rate-limit.config';
 import { rateLimitMetricsRegistry } from './metrics.registry';
+import { isGraphqlSubscription } from './graphql-subscription.util';
 
 /**
  * Parses the INTERNAL_IP_WHITELIST env var (comma-separated CIDRs or IPs) once at
@@ -30,6 +31,9 @@ export class RedisSlidingWindowRateLimitGuard implements CanActivate {
   constructor(private readonly redisService: RedisService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // GraphQL subscriptions have no HTTP request to rate-limit.
+    if (isGraphqlSubscription(context)) return true;
+
     const req = context.switchToHttp().getRequest<Request & { user?: { publicKey?: string; role?: string } }>();
     const res = context.switchToHttp().getResponse<Response>();
     const path = req.path ?? '/';

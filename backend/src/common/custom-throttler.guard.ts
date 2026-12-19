@@ -1,6 +1,7 @@
 import { Injectable, ExecutionContext } from "@nestjs/common";
 import { ThrottlerGuard, ThrottlerException, ThrottlerLimitDetail } from "@nestjs/throttler";
 import { Request, Response } from "express";
+import { isGraphqlSubscription } from "./graphql-subscription.util";
 
 /**
  * Smart rate-limiting guard that:
@@ -15,6 +16,12 @@ import { Request, Response } from "express";
  */
 @Injectable()
 export class CustomThrottlerGuard extends ThrottlerGuard {
+  /** GraphQL subscriptions have no HTTP request/response to throttle. */
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (isGraphqlSubscription(context)) return true;
+    return super.canActivate(context);
+  }
+
   /** Use IP for unauthenticated requests, user public key for authenticated ones. */
   protected async getTracker(req: Request): Promise<string> {
     const user = (req as any).user;

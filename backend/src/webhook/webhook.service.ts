@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { enqueueWithTrace } from '../telemetry/tracing';
@@ -11,6 +12,7 @@ import { Queue } from 'bullmq';
 import { createHmac, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma.service';
 import { OUTBOUND_WEBHOOK_QUEUE } from '../queue/queue.constants';
+import { SubscriptionEventBridge } from '../graphql/subscriptions/subscription-event-bridge.service';
 import {
   CreateWebhookSubscriptionDto,
   WebhookEvent,
@@ -49,6 +51,8 @@ export class WebhookService {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue(OUTBOUND_WEBHOOK_QUEUE) private readonly webhookQueue: Queue,
+    /** Fans the same events out to GraphQL subscriptions (#1704). */
+    @Optional() private readonly subscriptionBridge?: SubscriptionEventBridge,
   ) {}
 
   // ── Private Prisma accessors ─────────────────────────────────────────────
@@ -165,6 +169,10 @@ export class WebhookService {
    * gets a job enqueued into the OUTBOUND_WEBHOOK_QUEUE BullMQ queue.
    */
   async dispatch(eventType: WebhookEvent, payload: Record<string, unknown>) {
+    // GraphQL subscribers get every event, whether or not any webhook
+    // subscription exists. publish() never throws.
+    await this.subscriptionBridge?.publish(eventType, payload);
+
     const subscriptions = await this.subDb.findMany({
       where: {
         active: true,
