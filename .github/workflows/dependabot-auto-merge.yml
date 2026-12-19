@@ -6,10 +6,9 @@ on:
   pull_request_review:
     types: [submitted]
 
-permissions:
-  pull-requests: write
-  contents: write
-  checks: read
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
 
 jobs:
   # ── Gate: only run for Dependabot PRs ───────────────────────────────────
@@ -17,6 +16,9 @@ jobs:
   check-dependabot:
     name: Identify Dependabot PR
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     if: github.actor == 'dependabot[bot]'
     outputs:
       update-type: ${{ steps.meta.outputs.update-type }}
@@ -24,7 +26,7 @@ jobs:
     steps:
       - name: Fetch Dependabot metadata
         id: meta
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2.5.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -59,11 +61,11 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.head_ref }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -91,11 +93,11 @@ jobs:
     needs: check-dependabot
     if: github.actor == 'dependabot[bot]'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.head_ref }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -117,18 +119,18 @@ jobs:
     needs: check-dependabot
     if: github.actor == 'dependabot[bot]' && contains(github.event.pull_request.labels.*.name, 'cargo')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.head_ref }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.91.0
           targets: wasm32-unknown-unknown
 
       - name: Cache Cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -146,13 +148,17 @@ jobs:
   notify-major:
     name: Notify on Major Update
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     needs: check-dependabot
     if: |
       github.actor == 'dependabot[bot]' &&
       needs.check-dependabot.outputs.update-type == 'version-update:semver-major'
     steps:
       - name: Comment on major version PR
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             github.rest.issues.createComment({
@@ -179,6 +185,10 @@ jobs:
   auto-merge:
     name: Auto-Merge Patch/Minor
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     needs:
       - check-dependabot
       - test-backend
@@ -195,7 +205,7 @@ jobs:
       )
     steps:
       - name: Auto-approve PR
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             github.rest.pulls.createReview({
@@ -216,6 +226,10 @@ jobs:
   auto-merge-security:
     name: Auto-Merge Security Updates
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     needs:
       - check-dependabot
       - test-backend
@@ -230,7 +244,7 @@ jobs:
       needs.check-dependabot.outputs.update-type != 'version-update:semver-major'
     steps:
       - name: Auto-approve security PR
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             github.rest.pulls.createReview({

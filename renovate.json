@@ -1,7 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
   ],
   "schedule": [
     "before 6am on monday"
@@ -69,6 +70,19 @@
       "labels": [
         "dependencies",
         "docker"
+      ]
+    },
+    {
+      "description": "Keep GitHub Actions pinned to full commit SHAs with a semver comment (#1789); group digest/minor/patch bumps",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "pinDigests": true,
+      "groupName": "github-actions",
+      "labels": [
+        "dependencies",
+        "github-actions",
+        "security"
       ]
     }
   ]

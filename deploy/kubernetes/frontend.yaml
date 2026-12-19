@@ -40,18 +40,31 @@ spec:
           limits:
             memory: "256Mi"
             cpu: "200m"
+        # Readiness (#1788): the pod is only added to the Service endpoints once
+        # Next.js can render the root page. Combined with maxUnavailable: 0 this
+        # keeps old pods serving until new ones are ready, so a rolling deploy
+        # produces no 502s.
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+        # Liveness: cheap process check that never touches the backend, so a
+        # backend outage cannot trigger restart loops. Tuned to tolerate ~30s
+        # of unresponsiveness (GC pauses, CPU throttling at the 200m limit)
+        # before the kubelet restarts the container.
         livenessProbe:
           httpGet:
-            path: /health
+            path: /api/health
             port: 3000
           initialDelaySeconds: 30
           periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /health
-            port: 3000
-          initialDelaySeconds: 5
-          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 3
 ---
 apiVersion: v1
 kind: Service
