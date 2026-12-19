@@ -86,6 +86,22 @@ Pause/unpause feature under concurrent load.
 | 1000 simultaneous pause/unpause   | 1000 simultaneous pause/unpause queries                  |
 | 35 arrivals/s for 30s             | Constant arrival rate of 35 iterations/second for 30s    |
 
+### `frontend-rolling-deploy.k6.js`
+
+Zero-downtime check for frontend rollouts (#1788). Run it while a rolling
+deploy is in progress:
+
+```bash
+k6 run -e BASE_URL=https://app.carbonledger.com load-tests/frontend-rolling-deploy.k6.js &
+kubectl -n carbonledger rollout restart deployment/frontend
+kubectl -n carbonledger rollout status deployment/frontend
+```
+
+Thresholds:
+- `gateway_errors count == 0` (no 502/503/504 responses)
+- `http_req_failed rate == 0`
+- `p(95) < 2000ms`
+
 ## Running locally
 
 Run any script directly with k6, passing the required environment variables:
