@@ -1,5 +1,10 @@
 name: Backend Integration Tests
 
+# Integration suite (#1790): runs `test/**/*.e2e-spec.ts` against real
+# PostgreSQL and Redis service containers. Unit tests run separately (and in
+# parallel) in backend-tests.yml without any services, so a unit-only failure
+# surfaces in ~1-2 minutes instead of waiting on database start-up.
+
 on:
   pull_request:
     branches: [main, develop]
@@ -8,12 +13,27 @@ on:
       - '.github/workflows/backend-integration.yml'
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-integration.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  integration:
-    name: NestJS Integration Tests (Supertest + real PG)
+  integration-tests:
+    name: integration-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: write          # dorny/test-reporter
+      pull-requests: write   # coverage comment
 
     services:
       postgres:
@@ -40,10 +60,10 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -51,7 +71,9 @@ jobs:
 
       - name: Install dependencies
         working-directory: backend
-        run: npm ci
+        run: |
+          npm ci
+          npm install --no-save jest-junit
 
       - name: Generate Prisma client
         working-directory: backend
@@ -73,7 +95,9 @@ jobs:
           NODE_ENV: test
           REDIS_HOST: localhost
           REDIS_PORT: "6379"
+          JEST_JUNIT_OUTPUT_NAME: junit.xml
         run: |
+          set -o pipefail
           npx jest \
             --config ./test/jest-e2e.json \
             --runInBand \
@@ -85,7 +109,7 @@ jobs:
 
       # Upload JUnit report for GitHub Actions annotations
       - name: Upload JUnit report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: integration-junit
@@ -96,7 +120,7 @@ jobs:
 
       # Annotate PR with test results
       - name: Annotate test results
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always()
         with:
           name: "Backend Integration Tests"
@@ -107,7 +131,7 @@ jobs:
       # Post coverage summary comment on PR
       - name: Post coverage comment
         if: github.event_name == 'pull_request'
-        uses: MishaKav/jest-coverage-comment@main
+        uses: MishaKav/jest-coverage-comment@7032bf8e71aa2b267b6b143be3c4480b625c2b12 # v1.0.38
         with:
           coverage-summary-path: backend/coverage-e2e/coverage-summary.json
           title: "Backend Integration Test Coverage"

@@ -11,15 +11,20 @@ env:
   # Wasm size budget per contract (bytes). Documented in docs/contracts/wasm-size-budget.md
   WASM_SIZE_BUDGET_BYTES: 262144
 
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
+
 jobs:
   test-pause-contract:
     name: Test Soroban Pause Operations
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
       - name: Run Pause Contract Unit Tests
         run: cargo test -p carbon_credit --test pause_tests || true
@@ -60,7 +65,7 @@ jobs:
     name: Pause Event Logging (ELK)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate pause event log schema
         run: |
           node -e "
@@ -106,7 +111,7 @@ jobs:
     name: Pause SLO/SLI Definitions
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate pause SLO/SLI definitions
         run: |
           node -e "
@@ -164,7 +169,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [test-pause-contract, pause-event-logging, pause-slo-sli]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate canary deployment config
         run: |
           node -e "

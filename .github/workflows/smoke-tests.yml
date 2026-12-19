@@ -41,10 +41,17 @@ on:
         required: false
         default: "false"
 
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
+
 jobs:
   smoke:
     name: Smoke Test Suite
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
     # Only proceed if the triggering deployment was successful (or manual run)
     if: >
       github.event_name == 'workflow_dispatch' ||
@@ -53,10 +60,10 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -159,7 +166,7 @@ jobs:
 
       # ── Upload artifacts ─────────────────────────────────────────────────
       - name: Upload smoke test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: smoke-test-results-${{ github.run_id }}
@@ -171,7 +178,7 @@ jobs:
 
       # Annotate PR / run with test results
       - name: Annotate backend smoke results
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always()
         with:
           name: "Smoke Tests — Backend & DB"
@@ -180,7 +187,7 @@ jobs:
           fail-on-error: false
 
       - name: Annotate frontend smoke results
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always() && inputs.skip_frontend != 'true'
         with:
           name: "Smoke Tests — Frontend"

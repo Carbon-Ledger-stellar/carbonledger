@@ -235,9 +235,19 @@ updates:
       include: "scope"
 
   # ── GitHub Actions ───────────────────────────────────────────────────────
+  # All workflow actions are pinned to full commit SHAs with a trailing
+  # `# vX.Y.Z` comment (#1789). Dependabot understands this format and bumps
+  # both the SHA and the version comment together.
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     schedule:
       interval: "weekly"
       day: "wednesday"
