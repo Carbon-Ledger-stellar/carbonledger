@@ -44,6 +44,13 @@ function BuyPageContent() {
     usdcTotal: bigint;
     txHash: string;
   } | null>(null);
+  // F3 — detailed success confirmation (issue #1599): project name, tonnes, total, tx hash
+  const [lastPurchase, setLastPurchase] = useState<{
+    projectName: string;
+    tonnesLabel: string;
+    totalLabel: string;
+    txHash: string;
+  } | null>(null);
 
   // Pause state — Issue #1254
   const { pauseState: pollingPauseState } = useMarketplacePauseState();
@@ -589,7 +596,7 @@ function BuyPageContent() {
             )}
 
             {/* F3 — persistent, detailed success confirmation */}
-            {txStatus === "confirmed" && lastPurchase && (
+            {txStatus === "confirmed" && lastPurchase ? (
               <PurchaseConfirmation
                 projectName={lastPurchase.projectName}
                 tonnesLabel={lastPurchase.tonnesLabel}

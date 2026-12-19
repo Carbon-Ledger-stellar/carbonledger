@@ -232,7 +232,11 @@
     "confirmTonnes": "Credits purchased",
     "confirmTotal": "Total paid",
     "confirmTxHash": "Transaction",
-    "viewPurchaseHistory": "View purchase history"
+    "viewPurchaseHistory": "View purchase history",
+    "totalCostUnits": "USDC for {tonnes} tCO₂e",
+    "previewYouPay": "You pay {amount} USDC for {tonnes} tCO₂e",
+    "purchaseConfirmedDetail": "You purchased {tonnes} tCO₂e from {projectName} for {total} USDC.",
+    "viewHistory": "View purchase history"
   },
   "retirePage": {
     "title": "Retire Carbon Credits",
