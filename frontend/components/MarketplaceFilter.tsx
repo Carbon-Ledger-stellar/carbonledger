@@ -122,6 +122,23 @@ export default function MarketplaceFilter({ filters, onChange, resultCount }: Pr
 
   const filterDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // #1764 — Build the announcement text for the ARIA live region.
+  // Format: "20 results filtered by Project Type: Forestry"
+  // Falls back to "N listing(s) found" when no named filter is active.
+  const liveAnnouncement = useCallback((): string | null => {
+    if (resultCount === undefined) return null;
+    const count = resultCount;
+    const unit = count === 1 ? "listing" : "listings";
+
+    // Find the first named filter that is active (priority order)
+    if (filters.projectType) return `${count} result${count !== 1 ? "s" : ""} filtered by Project Type: ${filters.projectType}`;
+    if (filters.methodology) return `${count} result${count !== 1 ? "s" : ""} filtered by Methodology: ${filters.methodology}`;
+    if (filters.country) return `${count} result${count !== 1 ? "s" : ""} filtered by Country: ${filters.country}`;
+    if (filters.vintageYear) return `${count} result${count !== 1 ? "s" : ""} filtered by Vintage Year: ${filters.vintageYear}`;
+    if (filters.availableOnly === "true") return `${count} result${count !== 1 ? "s" : ""} filtered by Available Now`;
+    return `${count} ${unit} found`;
+  }, [resultCount, filters.projectType, filters.methodology, filters.country, filters.vintageYear, filters.availableOnly]);
+
   const handleFilterChange = useCallback((key: keyof FilterState, value: string) => {
     const newFilters = { ...filters, [key]: value };
     // Debounce all filter changes to prevent network spam
@@ -205,6 +222,29 @@ export default function MarketplaceFilter({ filters, onChange, resultCount }: Pr
 
   return (
     <>
+      {/* #1764 — visually hidden polite live region for filter result announcements.
+          Announces e.g. "20 results filtered by Project Type: Forestry" or
+          "24 listings found". Omitted entirely when resultCount is not provided. */}
+      {resultCount !== undefined && (
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          style={{
+            position: "absolute",
+            width: "1px",
+            height: "1px",
+            padding: 0,
+            margin: "-1px",
+            overflow: "hidden",
+            clip: "rect(0,0,0,0)",
+            whiteSpace: "nowrap",
+            border: 0,
+          }}
+        >
+          {liveAnnouncement()}
+        </div>
+      )}
+
       {/* Search — always visible */}
       <div style={{ position: "relative", marginBottom: "1rem" }}>
         <label htmlFor="filter-search" className="sr-only">{t("searchLabel")}</label>
@@ -255,7 +295,11 @@ export default function MarketplaceFilter({ filters, onChange, resultCount }: Pr
           )}
         </button>
         {activeCount > 0 && (
-          <button onClick={handleClear} style={{ fontSize: "0.8rem", color: colors.neutral[500], background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+          <button
+            onClick={handleClear}
+            aria-label={t("clearAllFilters")}
+            style={{ fontSize: "0.8rem", color: colors.neutral[500], background: "none", border: "none", cursor: "pointer", padding: 0 }}
+          >
             {t("clear")}
           </button>
         )}

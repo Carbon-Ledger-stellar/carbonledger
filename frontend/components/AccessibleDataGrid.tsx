@@ -1,4 +1,5 @@
 'use client';
+'use client';
 
 import { useMemo, useRef, useCallback, useState, useEffect } from "react";
 
@@ -35,6 +36,11 @@ interface AccessibleDataGridProps<T> {
   onRowActivate?: (row: T) => void;
   /** Called when selected row changes */
   onSelectionChange?: (selectedIds: string[]) => void;
+  /**
+   * #1764 — When provided, the live region announces filter state changes.
+   * Format: "20 results filtered by Project Type: Forestry"
+   */
+  filterDescription?: string;
 }
 
 // ─── Sort helper ───────────────────────────────────────────────────────────────
@@ -64,13 +70,21 @@ export default function AccessibleDataGrid<T>({
   loading = false,
   onRowActivate,
   onSelectionChange,
+  filterDescription,
 }: AccessibleDataGridProps<T>) {
-  const [sortKey, setSortKey] = useState<string | null>(defaultSortKey ?? null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc">(defaultSortDir);
+  // Explicit null typing via initializer to avoid Babel JSX ambiguity with union generics (#1764)
+  const sortKeyInit: string | null = defaultSortKey ?? null;
+  const sortDirInit: "asc" | "desc" = defaultSortDir;
+  const [sortKey, setSortKey] = useState(sortKeyInit);
+  const [sortDir, setSortDir] = useState(sortDirInit);
   const [page, setPage] = useState(0);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [focusIndex, setFocusIndex] = useState<number>(-1);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const selectedIdsInit: Set<string> = new Set();
+  const [selectedIds, setSelectedIds] = useState(selectedIdsInit);
+  const focusInit: number = -1;
+  const [focusIndex, setFocusIndex] = useState(focusInit);
+  // #1764 — polite live region message for sort/filter announcements
+  const [liveMessage, setLiveMessage] = useState("");
+  const gridRef = useRef(null as HTMLDivElement | null);
 
   const sorted = useMemo(() => sortData(data, sortKey, sortDir), [data, sortKey, sortDir]);
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
@@ -82,12 +96,29 @@ export default function AccessibleDataGrid<T>({
     if (page >= totalPages) setPage(Math.max(0, totalPages - 1));
   }, [totalPages, page]);
 
+  // #1764 — announce filter description changes to screen readers
+  useEffect(() => {
+    if (filterDescription) {
+      setLiveMessage(filterDescription);
+    }
+  }, [filterDescription]);
+
   function toggleSort(key: string) {
+    const colLabel = columns.find(c => c.key === key)?.label ?? key;
     if (sortKey === key) {
-      setSortDir(d => (d === "asc" ? "desc" : "asc"));
+      const newDir = sortDir === "asc" ? "desc" : "asc";
+      setSortDir(newDir);
+      // #1764 — announce the new sort direction
+      setLiveMessage(
+        `Sorted by ${colLabel}, ${newDir === "asc" ? "ascending" : "descending"}. ${sorted.length} result${sorted.length !== 1 ? "s" : ""}.`
+      );
     } else {
       setSortKey(key);
       setSortDir("asc");
+      // #1764 — announce the new sort column
+      setLiveMessage(
+        `Sorted by ${colLabel}, ascending. ${sorted.length} result${sorted.length !== 1 ? "s" : ""}.`
+      );
     }
   }
 
@@ -188,6 +219,25 @@ export default function AccessibleDataGrid<T>({
 
   return (
     <div>
+      {/* #1764 — visually hidden polite live region for sort/filter announcements */}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        style={{
+          position: "absolute",
+          width: "1px",
+          height: "1px",
+          padding: 0,
+          margin: "-1px",
+          overflow: "hidden",
+          clip: "rect(0,0,0,0)",
+          whiteSpace: "nowrap",
+          border: 0,
+        }}
+      >
+        {liveMessage}
+      </div>
+
       {/* Grid container */}
       <div
         ref={gridRef}
