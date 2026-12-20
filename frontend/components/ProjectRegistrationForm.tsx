@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { colors, borderRadius, shadows } from "../styles/design-system";
-import { useFormValidation, ValidationRule } from "../hooks/useFormValidation";
+import { useFormValidation } from "../hooks/useFormValidation";
+import type { ValidationRule } from "../hooks/useFormValidation";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
@@ -76,10 +77,10 @@ const FIELD_RULES: Record<keyof FormState, ValidationRule[]> = {
 
 export default function ProjectRegistrationForm() {
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<FormState>(EMPTY);
-  const [docFile, setDocFile] = useState<File | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [docFile, setDocFile] = useState(null as File | null);
   const [uploading, setUploading] = useState(false);
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [status, setStatus] = useState("idle" as "idle" | "loading" | "success" | "error");
   const [message, setMessage] = useState("");
   const [showSummary, setShowSummary] = useState(false);
 
@@ -92,7 +93,7 @@ export default function ProjectRegistrationForm() {
     clearFieldError,
     clearErrors,
     setFieldError,
-  } = useFormValidation<FormState>({ fields: FIELD_RULES });
+  } = useFormValidation({ fields: FIELD_RULES });
 
   const set = (k: keyof FormState) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -391,16 +392,18 @@ export default function ProjectRegistrationForm() {
             Upload your project methodology document, land title, or verification report as PDF.
             Files are stored on IPFS via Pinata.
           </p>
-          <Field label="Upload PDF Document" error={errors.documentsCid}>
+          <Field label="Upload PDF Document" error={errors.documentsCid} fieldId="field-documentsCid">
             <div style={{
               border: `2px dashed ${errors.documentsCid ? colors.suspended.border : colors.neutral[300]}`,
               borderRadius: borderRadius.lg, padding: "1.5rem", textAlign: "center",
               background: colors.surfaceAlt,
             }}>
-              <input type="file" accept=".pdf" id="doc-upload"
+              <input type="file" accept=".pdf" id="field-documentsCid"
+                aria-invalid={!!errors.documentsCid || undefined}
+                aria-describedby={errors.documentsCid ? "field-documentsCid-error" : undefined}
                 style={{ display: "none" }}
                 onChange={e => { setDocFile(e.target.files?.[0] ?? null); clearErrors(); }} />
-              <label htmlFor="doc-upload" style={{ cursor: "pointer" }}>
+              <label htmlFor="field-documentsCid" style={{ cursor: "pointer" }}>
                 {docFile ? (
                   <span style={{ color: colors.primary[700], fontWeight: 600 }}>📄 {docFile.name}</span>
                 ) : (
@@ -425,8 +428,11 @@ export default function ProjectRegistrationForm() {
             <span style={{ color: colors.neutral[400], fontSize: "0.8rem" }}>or paste CID directly</span>
             <div style={{ flex: 1, height: 1, background: colors.neutral[200] }} />
           </div>
-          <Field label="IPFS CID" error={!docFile ? errors.documentsCid : undefined}>
-            <input style={inputStyle(!!errors.documentsCid && !docFile)}
+          <Field label="IPFS CID" error={!docFile ? errors.documentsCid : undefined} fieldId="field-documentsCid-text">
+            <input id="field-documentsCid-text"
+              aria-invalid={(!!errors.documentsCid && !docFile) || undefined}
+              aria-describedby={errors.documentsCid && !docFile ? "field-documentsCid-text-error" : undefined}
+              style={inputStyle(!!errors.documentsCid && !docFile)}
               value={form.documentsCid} onChange={set("documentsCid")}
               onBlur={() => handleBlur("documentsCid")}
               placeholder="Qm... or bafy..." />
