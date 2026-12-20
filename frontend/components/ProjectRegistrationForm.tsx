@@ -3,10 +3,59 @@
 import { useState } from "react";
 import { colors, borderRadius, shadows } from "../styles/design-system";
 import { useFormValidation, ValidationRule } from "../hooks/useFormValidation";
+import RegistryCombobox from "./RegistryCombobox";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
-const METHODOLOGIES = ["VCS", "Gold Standard", "ACR", "CAR"];
+/** Searchable list of recognised carbon registries / methodologies. */
+const METHODOLOGIES = [
+  "VCS",
+  "Gold Standard",
+  "ACR",
+  "CAR",
+  "Plan Vivo",
+  "Social Carbon",
+  "Cercarbono",
+  "CDM",
+  "CORSIA",
+  "REDD+",
+  "CCB Standards",
+  "SD VISta",
+  "BioCarbon Fund",
+  "ISO 14064",
+  "ISO 14067",
+  "Woodland Carbon Code",
+  "Peatland Code",
+  "Carbon Farming Initiative",
+  "Soil Carbon Standard",
+  "Blue Carbon Standard",
+  "Natural Forest Standard",
+  "Australian Carbon Credit Units",
+  "China GHG Voluntary Emission Reduction",
+  "Korea Offset Credit",
+  "J-Credit Scheme",
+  "Alberta Emission Offset",
+  "British Columbia Offset Program",
+  "California Compliance Offset Program",
+  "RGGI",
+  "Chicago Climate Exchange",
+  "EcoRegistry",
+  "GoldPlus",
+  "W+ Standard",
+  "Biochar Carbon Standard",
+  "Cleaner Cookstoves Carbon Protocol",
+  "Energy Efficiency Standard",
+  "HFC Refrigerant Offset",
+  "Avoided Methane – Landfill",
+  "TREES",
+  "Wildlife Works Carbon",
+  "FSC Forest Carbon",
+  "CarbonFix Standard",
+  "Mexican Carbon Platform",
+  "BRS Carbon",
+  "Sustainable Forestry Initiative",
+  "CCBS Gold Level",
+];
 const COUNTRIES = [
   "Brazil", "Indonesia", "Kenya", "India", "Colombia",
   "Peru", "Congo", "Tanzania", "Mexico", "Vietnam",
@@ -275,15 +324,22 @@ export default function ProjectRegistrationForm() {
           </Field>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
             <Field label="Methodology" error={errors.methodology} fieldId="field-methodology">
-              <select
+              <RegistryCombobox
                 id="field-methodology"
-                aria-invalid={!!errors.methodology || undefined}
-                aria-describedby={errors.methodology ? "field-methodology-error" : undefined}
-                style={inputStyle(!!errors.methodology)} value={form.methodology} onChange={set("methodology")}
-                onBlur={() => handleBlur('methodology')}>
-                <option value="">Select...</option>
-                {METHODOLOGIES.map(m => <option key={m}>{m}</option>)}
-              </select>
+                value={form.methodology}
+                onChange={(v) => {
+                  setForm(f => ({ ...f, methodology: v }));
+                  if (errors.methodology) clearFieldError("methodology");
+                  validateFieldDebounced("methodology", v);
+                }}
+                onBlur={() => handleBlur("methodology")}
+                options={METHODOLOGIES}
+                placeholder="Search registries…"
+                ariaLabel="Methodology"
+                ariaDescribedBy={errors.methodology ? "field-methodology-error" : undefined}
+                hasError={!!errors.methodology}
+                required
+              />
             </Field>
             <Field label="Project Type" error={errors.projectType} fieldId="field-projectType">
               <select

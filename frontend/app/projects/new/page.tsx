@@ -4,8 +4,57 @@ import { useState, useRef } from "react";
 import { registerProject, uploadToIpfs, FieldErrors } from "../../../lib/api";
 import { colors } from "../../../styles/design-system";
 import Toast, { useToast } from "../../../components/Toast";
+import RegistryCombobox from "../../../components/RegistryCombobox";
 
-const METHODOLOGIES = ["VCS", "Gold Standard", "ACR", "CAR"];
+/** All recognised carbon registries / methodologies (searchable). */
+const METHODOLOGIES = [
+  "VCS",
+  "Gold Standard",
+  "ACR",
+  "CAR",
+  "Plan Vivo",
+  "Social Carbon",
+  "Cercarbono",
+  "CDM",
+  "CORSIA",
+  "REDD+",
+  "CCB Standards",
+  "SD VISta",
+  "BioCarbon Fund",
+  "ISO 14064",
+  "ISO 14067",
+  "Woodland Carbon Code",
+  "Peatland Code",
+  "Carbon Farming Initiative",
+  "Soil Carbon Standard",
+  "Blue Carbon Standard",
+  "Natural Forest Standard",
+  "Australian Carbon Credit Units",
+  "China GHG Voluntary Emission Reduction",
+  "Korea Offset Credit",
+  "J-Credit Scheme",
+  "Alberta Emission Offset",
+  "British Columbia Offset Program",
+  "California Compliance Offset Program",
+  "RGGI",
+  "Chicago Climate Exchange",
+  "EcoRegistry",
+  "GoldPlus",
+  "W+ Standard",
+  "Biochar Carbon Standard",
+  "Cleaner Cookstoves Carbon Protocol",
+  "Energy Efficiency Standard",
+  "HFC Refrigerant Offset",
+  "Avoided Methane – Landfill",
+  "TREES",
+  "Wildlife Works Carbon",
+  "FSC Forest Carbon",
+  "CarbonFix Standard",
+  "Mexican Carbon Platform",
+  "BRS Carbon",
+  "Sustainable Forestry Initiative",
+  "CCBS Gold Level",
+];
 const PROJECT_TYPES = ["Forestry", "Renewable Energy", "Methane Capture", "Blue Carbon", "Soil Carbon"];
 const COUNTRIES     = ["Brazil", "Indonesia", "Kenya", "India", "Colombia", "Peru", "Vietnam", "Ghana"];
 
@@ -88,11 +137,20 @@ export default function NewProjectPage() {
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
           <Field id="methodology" label="Methodology" error={fieldErrors.methodology}>
-            <select id="methodology" style={{ ...inputStyle, borderColor: fieldErrors.methodology ? "#dc2626" : colors.neutral[300] }}
-              value={fields.methodology} onChange={e => set("methodology", e.target.value)} required>
-              <option value="">Select…</option>
-              {METHODOLOGIES.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
+            <RegistryCombobox
+              id="methodology"
+              value={fields.methodology}
+              onChange={(v) => set("methodology", v)}
+              options={METHODOLOGIES}
+              placeholder="Search registries…"
+              ariaLabel="Methodology"
+              hasError={!!fieldErrors.methodology}
+              required
+              inputStyle={{
+                ...inputStyle,
+                borderColor: fieldErrors.methodology ? "#dc2626" : colors.neutral[300],
+              }}
+            />
           </Field>
 
           <Field id="projectType" label="Project Type" error={fieldErrors.projectType}>
