@@ -12,6 +12,8 @@ import RetirementCertificate from "./RetirementCertificate";
 import RetirementSuccessState from "./RetirementSuccessState";
 import LoadingSkeleton from "./LoadingSkeleton";
 import { colors } from "../styles/design-system";
+import { useWallet } from "../lib/wallet/WalletContext";
+import { usePostLoginRedirect } from "../hooks/usePostLoginRedirect";
 
 export default function RetirementCertificateClient({ id }: { id: string }) {
   const searchParams = useSearchParams();
@@ -20,6 +22,10 @@ export default function RetirementCertificateClient({ id }: { id: string }) {
   const [zkCert, setZkCert] = useState<PrivateZkCertificate | null>(null);
   const [zkBusy, setZkBusy] = useState(false);
   const [zkError, setZkError] = useState<string | null>(null);
+  const { isConnected } = useWallet();
+
+  // #1763 — capture ?redirectTo from the retirement email link and restore it after connect
+  usePostLoginRedirect({ isConnected });
 
   if (isLoading) return (
     <div style={{ maxWidth: "1000px", margin: "2.5rem auto", padding: "0 2rem" }}>

@@ -1,14 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import ErrorBoundary from '../../components/ErrorBoundary';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import ImpactCharts from '../../components/ImpactCharts';
+import { useWallet } from '../../lib/wallet/WalletContext';
+import { usePostLoginRedirect } from '../../hooks/usePostLoginRedirect';
 
 export default function DashboardPage() {
   const isMobile = useIsMobile();
   const [isLoading, setIsLoading] = useState(true);
+  const { isConnected } = useWallet();
+  const searchParams = useSearchParams();
+
+  // #1763 — when the credits-minted email link carries ?redirectTo=/dashboard,
+  // capture it and redirect after the wallet connects.
+  usePostLoginRedirect({ isConnected });
 
   useEffect(() => {
     // Simulate async data fetch; replace with real API call when available

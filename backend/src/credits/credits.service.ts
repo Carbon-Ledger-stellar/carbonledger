@@ -85,6 +85,7 @@ export class CreditsService {
         batchId: batch.batchId,
         amount: batch.amount,
         vintageYear: batch.vintageYear,
+        dashboardLink: `${process.env.FRONTEND_URL}/dashboard?redirectTo=${encodeURIComponent('/dashboard')}`,
       });
     }
 
@@ -177,6 +178,7 @@ export class CreditsService {
       retirementId: retirement.retirementId,
       beneficiary: retirement.beneficiary,
       amount: retirement.amount,
+      retirementLink: `${process.env.FRONTEND_URL}/retire/${retirement.retirementId}?redirectTo=${encodeURIComponent(`/retire/${retirement.retirementId}`)}`,
     });
 
     return {

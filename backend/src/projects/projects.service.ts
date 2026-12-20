@@ -442,7 +442,7 @@ export class ProjectsService {
       await this.mailService.sendEmail(owner.email, MailEvent.PROJECT_APPROVED, {
         projectName: updated.name,
         projectId: updated.projectId,
-        projectLink: `${process.env.FRONTEND_URL}/projects/${updated.projectId}`,
+        projectLink: `${process.env.FRONTEND_URL}/projects/${updated.projectId}?redirectTo=${encodeURIComponent(`/projects/${updated.projectId}`)}`,
         to: owner.email,
       });
     }
