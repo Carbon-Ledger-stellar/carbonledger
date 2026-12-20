@@ -4,11 +4,14 @@ import { MarketListing } from "../lib/api";
 import { formatStroops, formatTonnes, getCountryFlag } from "../lib/carbon-utils";
 import { statusBadge, colors } from "../styles/design-system";
 import { useTranslations } from "next-intl";
+import PriceChangeIndicator from "./PriceChangeIndicator";
 
 interface Props {
   listing: MarketListing;
   onAddToCart?: (listing: MarketListing) => void;
   onBuyNow?: (listing: MarketListing) => void;
+  /** Optional price movement shown under the price (#1756). */
+  priceChange?: { absolute: number; percent: number; windowLabel?: string };
 }
 
 const methodologyColors: Record<string, string> = {
@@ -18,7 +21,7 @@ const methodologyColors: Record<string, string> = {
   CAR:           "#7c3aed",
 };
 
-export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
+export default function CreditCard({ listing, onAddToCart, onBuyNow, priceChange }: Props) {
   const t = useTranslations("creditCard");
   const badge = statusBadge(listing.status);
   const methodColor = methodologyColors[listing.methodology] ?? "#6b7280";
@@ -147,6 +150,13 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
           <p style={{ fontSize: "0.95rem", fontWeight: 700, color: colors.primary[700], margin: 0 }}>
             ${priceUSDC} USDC
           </p>
+          {priceChange && (
+            <PriceChangeIndicator
+              absoluteChange={priceChange.absolute}
+              percentChange={priceChange.percent}
+              windowLabel={priceChange.windowLabel}
+            />
+          )}
         </div>
       </div>
 
