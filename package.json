@@ -1,4 +1,13 @@
 {
+  "name": "carbonledger",
+  "private": true,
+  "scripts": {
+    "dev:backend": "npm --prefix backend run start:dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "test:contracts": "./scripts/test-all.sh",
+    "test:backend": "npm --prefix backend run test",
+    "test:frontend": "npm --prefix frontend run test"
+  },
   "dependencies": {
     "json2csv": "^6.0.0-alpha.2"
   }
