@@ -150,3 +150,85 @@ describe('formatUSDC', () => {
     expect(formatUSDC(5_000_000n)).toBe('$0.5 USDC');
   });
 });
+
+// ── formatKpiValue ────────────────────────────────────────────────────────────
+
+import { formatKpiValue } from '../lib/carbon-utils';
+
+describe('formatKpiValue — count', () => {
+  it('shows full integer for values below 1 000', () => {
+    expect(formatKpiValue(500, 'count').display).toBe('500');
+  });
+
+  it('abbreviates thousands with 1 decimal K', () => {
+    expect(formatKpiValue(12_500, 'count').display).toBe('12.5K');
+  });
+
+  it('abbreviates millions with 2 decimal M', () => {
+    expect(formatKpiValue(2_500_000, 'count').display).toBe('2.50M');
+  });
+
+  it('full value is locale-formatted integer', () => {
+    expect(formatKpiValue(12_500, 'count').full).toBe('12,500');
+  });
+
+  it('full value for small number has no separator', () => {
+    expect(formatKpiValue(500, 'count').full).toBe('500');
+  });
+});
+
+describe('formatKpiValue — tonnes', () => {
+  it('abbreviates thousands with K', () => {
+    expect(formatKpiValue(12_500, 'tonnes').display).toBe('12.5K');
+  });
+
+  it('abbreviates millions with M', () => {
+    expect(formatKpiValue(2_000_000, 'tonnes').display).toBe('2.00M');
+  });
+
+  it('full value includes tCO₂e suffix', () => {
+    expect(formatKpiValue(12_500, 'tonnes').full).toBe('12,500 tCO₂e');
+  });
+
+  it('full value for sub-1000 also includes tCO₂e suffix', () => {
+    expect(formatKpiValue(500, 'tonnes').full).toBe('500 tCO₂e');
+  });
+
+  it('display does not include tCO₂e suffix', () => {
+    expect(formatKpiValue(12_500, 'tonnes').display).not.toContain('tCO₂e');
+  });
+});
+
+describe('formatKpiValue — currency', () => {
+  it('prefixes abbreviated K values with $', () => {
+    expect(formatKpiValue(12_500, 'currency').display).toBe('$12.5K');
+  });
+
+  it('prefixes abbreviated M values with $', () => {
+    expect(formatKpiValue(1_200_000, 'currency').display).toBe('$1.20M');
+  });
+
+  it('shows $x.xx for values below 1 000', () => {
+    expect(formatKpiValue(99, 'currency').display).toBe('$99.00');
+  });
+
+  it('full value includes $ and USDC with 2 decimal places', () => {
+    expect(formatKpiValue(12_500, 'currency').full).toBe('$12,500.00 USDC');
+  });
+});
+
+describe('formatKpiValue — display/full contract', () => {
+  it('display never equals full for values >= 1000', () => {
+    const { display, full } = formatKpiValue(10_000, 'count');
+    expect(display).not.toBe(full);
+  });
+
+  it('display equals full for values < 1000 (count type)', () => {
+    const { display, full } = formatKpiValue(999, 'count');
+    expect(display).toBe(full);
+  });
+
+  it('defaults to count type when no type passed', () => {
+    expect(formatKpiValue(1_500).display).toBe('1.5K');
+  });
+});

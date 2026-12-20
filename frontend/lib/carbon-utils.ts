@@ -17,6 +17,83 @@ export function formatTonnes(tonnes: number | bigint | string): string {
   return `${n.toLocaleString()} tCO₂e`;
 }
 
+// ── KPI card formatting ───────────────────────────────────────────────────────
+//
+// Design spec (issue #1766):
+//
+//  Card type          | Display format        | Tooltip (full value)
+//  -------------------|---------------------- |----------------------------------
+//  tonnes (tCO₂e)     | abbreviated: 12.5K    | locale full: 12,500 tCO₂e
+//  count (integer)    | abbreviated: 1.2K     | locale full: 1,200
+//  currency (USDC $)  | abbreviated: $12.5K   | locale full: $12,500.00
+//
+// Rules:
+//  • Values < 1 000 — always shown in full (no abbreviation)
+//  • Values ≥ 1 000 — abbreviated with 1 decimal + K suffix
+//  • Values ≥ 1 000 000 — abbreviated with 2 decimals + M suffix
+//  • The suffix (tCO₂e, USDC, …) is always omitted from the abbreviated
+//    display value and placed separately in the card's unit badge, so the
+//    large numeric figure stays uncluttered.
+//  • The full value for the tooltip always uses the platform locale with
+//    grouping separators and the appropriate suffix.
+
+export type KpiCardType = "tonnes" | "count" | "currency";
+
+export interface KpiFormatResult {
+  /** Short form shown large in the card body, e.g. "12.5K" */
+  display: string;
+  /** Full value used in aria-label and tooltip, e.g. "12,500 tCO₂e" */
+  full: string;
+}
+
+/**
+ * Canonical formatter for all KPI dashboard cards.
+ *
+ * Returns `{ display, full }` so every card can render an abbreviated number
+ * at large size while surfacing the precise value on hover / focus via a
+ * `title` attribute (tooltip) and `aria-label`.
+ */
+export function formatKpiValue(
+  value: number,
+  type: KpiCardType = "count",
+): KpiFormatResult {
+  const abs = Math.abs(value);
+
+  // ── abbreviated display value ─────────────────────────────────────────────
+  let display: string;
+  if (abs >= 1_000_000) {
+    display = `${(value / 1_000_000).toFixed(2)}M`;
+  } else if (abs >= 1_000) {
+    display = `${(value / 1_000).toFixed(1)}K`;
+  } else if (type === "currency") {
+    display = `$${value.toFixed(2)}`;
+  } else if (value % 1 !== 0) {
+    display = value.toFixed(2).replace(/\.?0+$/, "");
+  } else {
+    display = value.toLocaleString();
+  }
+
+  // Currency prefix on abbreviated millions/thousands
+  if (type === "currency" && abs >= 1_000) {
+    display = `$${display}`;
+  }
+
+  // ── full value for tooltip / aria ─────────────────────────────────────────
+  let full: string;
+  if (type === "tonnes") {
+    full = `${value.toLocaleString()} tCO₂e`;
+  } else if (type === "currency") {
+    full = `$${value.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })} USDC`;
+  } else {
+    full = value.toLocaleString();
+  }
+
+  return { display, full };
+}
+
 /** Generate a deterministic retirement ID from batch + timestamp. */
 export function generateRetirementId(batchId: string, timestamp: number): string {
   return `ret-${batchId}-${timestamp}`;
