@@ -115,12 +115,13 @@ export default function MarketplaceFilter({ filters, onChange, resultCount }: Pr
   const searchParams = useSearchParams();
   const [localSearch, setLocalSearch] = useState(filters.search);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
+  // Typed initialisers avoid Babel JSX ambiguity with union-type generics
+  const debounceRef = useRef(null as ReturnType<typeof setTimeout> | null);
+  const modalRef = useRef(null as HTMLDivElement | null);
 
   const activeCount = Object.entries(filters).filter(([k, v]) => k !== "search" && v !== "").length;
 
-  const filterDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const filterDebounceRef = useRef(null as ReturnType<typeof setTimeout> | null);
 
   // #1764 — Build the announcement text for the ARIA live region.
   // Format: "20 results filtered by Project Type: Forestry"

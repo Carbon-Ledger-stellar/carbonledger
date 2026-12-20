@@ -150,7 +150,8 @@ export default function Toast({ toasts, onDismiss }: Props) {
 
 // Hook for managing toasts
 export function useToast() {
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastsInit: ToastMessage[] = [];
+  const [toasts, setToasts] = useState(toastsInit);
 
   function addToast(toast: Omit<ToastMessage, "id">) {
     const id = Math.random().toString(36).slice(2);
