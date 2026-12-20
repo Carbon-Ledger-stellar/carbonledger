@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { TransactionStreamStatus } from "../hooks/useHorizonTransactionStream";
 import { colors } from "../styles/design-system";
+import LoadingSpinner from "./LoadingSpinner";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -115,7 +116,7 @@ function Spinner() {
           }
         }
       `}</style>
-      <span className="tx-banner-spinner" aria-hidden="true" />
+      <LoadingSpinner loading />
     </>
   );
 }
