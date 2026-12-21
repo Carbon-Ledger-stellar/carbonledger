@@ -11,7 +11,7 @@ import { useLocaleFormatters } from "../../lib/i18n/format";
 import { joinListingsWithProjects } from "../../lib/map-utils";
 import { colors } from "../../styles/design-system";
 import MarketplaceFilter, { FilterState, EMPTY_FILTERS, filtersFromParams } from "../../components/MarketplaceFilter";
-import RefinementPanel, { RefinementState, EMPTY_REFINEMENTS, refinementsFromParams, isRefinementsEmpty } from "../../components/RefinementPanel";
+import RefinementPanel, { RefinementState, EMPTY_REFINEMENTS, refinementsFromParams, isRefinementsEmpty, deriveVintageBounds } from "../../components/RefinementPanel";
 import MarketplaceSortControls from "../../components/MarketplaceSortControls";
 import ComparisonTray, { MAX_COMPARISON_ITEMS } from "../../components/ComparisonTray";
 import VirtualizedList from "../../components/VirtualizedList";
@@ -108,6 +108,12 @@ function MarketplaceContent() {
     limit:        100,
   });
   const listings = data?.listings ?? [];
+
+  // Available vintage year bounds derived from the loaded listings.
+  const vintageBounds = useMemo(
+    () => deriveVintageBounds(listings.map(l => l.vintageYear)),
+    [listings]
+  );
 
   // Suggestion pool for the search autocomplete — project names, countries, and
   // methodologies seen in the current listings, deduped. Filtering happens
@@ -278,7 +284,7 @@ function MarketplaceContent() {
         <div className="marketplace-layout" style={{ marginTop: "1.5rem", display: "grid", gridTemplateColumns: "240px 1fr", gap: "1.5rem", alignItems: "start" }}>
 
           {/* Sidebar: RefinementPanel */}
-          <RefinementPanel refinements={refinements} onChange={setRefinements} />
+          <RefinementPanel refinements={refinements} onChange={setRefinements} vintageBounds={vintageBounds} />
 
           {/* Main content */}
           <div>
