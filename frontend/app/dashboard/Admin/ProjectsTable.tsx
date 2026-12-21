@@ -446,7 +446,6 @@ export function ProjectsTable({ projects, loading, onSuspended }: Props) {
                     fontSize:     typography.fontSize.sm,
                     color:        colors.neutral[900],
                     resize:       'vertical',
-                    outline:      'none',
                     boxSizing:    'border-box',
                     marginBottom: spacing[4],
                     transition:   'border-color 0.15s',

@@ -32,9 +32,13 @@
 }
 
 .pause-reason-selector__select:focus {
-  outline: none;
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+}
+
+.pause-reason-selector__select:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .pause-reason-selector__custom {
@@ -58,9 +62,13 @@
 }
 
 .pause-reason-selector__textarea:focus {
-  outline: none;
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+}
+
+.pause-reason-selector__textarea:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .pause-reason-selector__textarea--invalid {
