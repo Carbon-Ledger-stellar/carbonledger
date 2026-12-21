@@ -95,6 +95,25 @@ export class LoggerService implements NestLoggerService {
     return sanitized;
   }
 
+  /** Adds the current correlationId and redacts secrets (#1689). */
+  private enrich(context?: LogContext | string): LogContext {
+    return this.getContextWithCorrelationId(context);
+  }
+
+  private enrichContext(context?: LogContext | string): LogContext {
+    return this.enrich(context);
+  }
+
+  /**
+   * Errors and warnings are written by their own methods and never sampled.
+   * info/debug/verbose follow the per-request sampling decision; outside a
+   * request (jobs, startup) CorrelationIdContext.shouldSample() always logs.
+   */
+  private shouldEmit(level: string): boolean {
+    if (level === "error" || level === "warn") return true;
+    return CorrelationIdContext.shouldSample();
+  }
+
   private write(level: string, message: string, context?: LogContext | string) {
     if (!this.shouldEmit(level)) return;
     const meta = this.enrichContext(context);

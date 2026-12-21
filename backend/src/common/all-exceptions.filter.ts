@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { STATUS_CODES } from 'http';
 import { LoggerService } from '../logger/logger.service';
@@ -59,6 +59,9 @@ function codeForStatus(status: number): string {
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
+  /** Used when no LoggerService is injected (e.g. in unit tests). */
+  private readonly fallbackLogger = new Logger(AllExceptionsFilter.name);
+
   constructor(private readonly logger?: LoggerService) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -106,10 +109,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // Unexpected failure — log with full stack for debugging, never sent to the client.
       const stack = exception instanceof Error ? exception.stack : undefined;
       if (this.logger) this.logger.error(logMessage, stack, logContext);
-      else console.error('[AllExceptionsFilter]', logMessage, stack);
+      else this.fallbackLogger.error(logMessage, stack, logContext);
     } else {
       // Expected client error — worth a lower-severity trail, no stack noise needed.
       if (this.logger) this.logger.warn(logMessage, logContext);
+      else this.fallbackLogger.warn(logMessage, logContext);
     }
 
     response.status(body.statusCode).set('Connection', 'keep-alive').json(body);

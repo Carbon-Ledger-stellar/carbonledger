@@ -51,6 +51,10 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
+      - name: Lint (no-console, #1689)
+        working-directory: ./backend
+        run: npm run lint
+
       - name: Setup test environment
         working-directory: ./backend
         run: |

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 
@@ -37,33 +38,36 @@ export function resolveRequestId(incoming?: string | string[]): string {
   return randomUUID();
 }
 
-function formatLine(level: LogLevel, message: string, meta?: Record<string, unknown>): string {
-  const requestId = getRequestId();
-  const parts: string[] = [new Date().toISOString(), level.toUpperCase()];
-  if (requestId) {
-    parts.push(`[requestId=${requestId}]`);
-  }
-  parts.push(message);
-  if (meta && Object.keys(meta).length > 0) {
-    parts.push(JSON.stringify(meta));
-  }
-  return parts.join(' ');
-}
+const nestLogger = new Logger('App');
 
+/**
+ * Routes through the @nestjs/common Logger (#1689), so output is the
+ * structured JSON produced by AppLogger (timestamp, level, service,
+ * correlationId, message) instead of free-form console text.
+ */
 function emit(level: LogLevel, message: string, meta?: Record<string, unknown>): void {
-  const line = formatLine(level, message, meta);
+  const requestId = getRequestId();
+  const fields: Record<string, unknown> = { ...(meta ?? {}) };
+  if (requestId) fields.requestId = requestId;
+  const hasFields = Object.keys(fields).length > 0;
+
   switch (level) {
     case 'error':
-      console.error(line);
+      // Nest signature: error(message, stack?, ...meta)
+      if (hasFields) nestLogger.error(message, undefined, fields);
+      else nestLogger.error(message);
       break;
     case 'warn':
-      console.warn(line);
+      if (hasFields) nestLogger.warn(message, fields);
+      else nestLogger.warn(message);
       break;
     case 'debug':
-      console.debug(line);
+      if (hasFields) nestLogger.debug(message, fields);
+      else nestLogger.debug(message);
       break;
     default:
-      console.log(line);
+      if (hasFields) nestLogger.log(message, fields);
+      else nestLogger.log(message);
   }
 }
 

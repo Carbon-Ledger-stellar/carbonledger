@@ -1,9 +1,9 @@
 import './telemetry/register';
 import { NestFactory } from '@nestjs/core';
-import { ConsoleLogger, INestApplication, LogLevel, ValidationPipe, VersioningType } from '@nestjs/common';
+import { INestApplication, Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { PrismaService } from './prisma.service';
-import { CorrelationIdContext } from './logger/correlation-id.context';
+import { AppLogger } from './logger/app-logger';
 import { validateEnv } from './env.validation';
 import * as express from 'express';
 import cookieParser from 'cookie-parser';
@@ -16,35 +16,6 @@ import { LoggerService } from './logger/logger.service';
 import { DdosProtectionMiddleware } from './security/ddos-protection.middleware';
 import { RequestLoggingMiddleware } from './security/request-logging.middleware';
 import { createCorsConfig } from './common/cors.config';
-
-/**
- * Enhanced JSON logger with correlation ID support.
- * Wraps NestJS ConsoleLogger so every line emitted to stdout is a single JSON object.
- * Includes correlation ID from AsyncLocalStorage for request tracing.
- */
-class JsonLogger extends ConsoleLogger {
-  private write(level: string, message: unknown, context?: string): void {
-    const correlationId = CorrelationIdContext.getCorrelationId();
-    const traceId = CorrelationIdContext.getTraceId();
-    process.stdout.write(
-      JSON.stringify({
-        timestamp: new Date().toISOString(),
-        level,
-        service: 'backend',
-        correlationId: correlationId || undefined,
-        traceId: traceId || undefined,
-        context: context ?? this.context,
-        message,
-      }) + '\n',
-    );
-  }
-
-  log(message: unknown, context?: string)   { this.write('info',  message, context); }
-  error(message: unknown, context?: string) { this.write('error', message, context); }
-  warn(message: unknown, context?: string)  { this.write('warn',  message, context); }
-  debug(message: unknown, context?: string) { this.write('debug', message, context); }
-  verbose(message: unknown, context?: string) { this.write('verbose', message, context); }
-}
 
 /**
  * Configures and serves the interactive Swagger UI and consolidated OpenAPI
@@ -123,10 +94,11 @@ function setupSwagger(app: INestApplication): void {
 async function bootstrap() {
   validateEnv();
 
-  const logLevel = (process.env.LOG_LEVEL ?? 'info').toLowerCase() as LogLevel;
-
+  // #1689: Winston-backed JSON logger. Every `new Logger(Context)` in the app
+  // writes through it, so each line carries timestamp, level, service,
+  // correlationId, context and message.
   const app = await NestFactory.create(AppModule, {
-    logger: new JsonLogger(undefined, { logLevels: [logLevel] }),
+    logger: new AppLogger(),
   });
 
   // #1076: DDoS-protection headers middleware — security headers + CF passthrough.
@@ -321,12 +293,14 @@ async function bootstrap() {
   await app.listen(process.env.PORT ?? 3001);
 }
 
+const processLogger = new Logger('Process');
+
 process.on('unhandledRejection', (reason) => {
-  console.error(JSON.stringify({
-    timestamp: new Date().toISOString(),
-    event: 'unhandledRejection',
-    reason: reason instanceof Error ? reason.stack || reason.message : reason,
-  }));
+  processLogger.error(
+    'Unhandled promise rejection',
+    reason instanceof Error ? reason.stack : undefined,
+    { event: 'unhandledRejection', reason: reason instanceof Error ? reason.message : reason },
+  );
 });
 
 bootstrap();

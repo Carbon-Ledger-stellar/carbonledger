@@ -50,13 +50,11 @@ All logs are JSON with consistent structure:
   "level": "info",
   "timestamp": "2026-04-28T10:00:00.000Z",
   "service": "carbonledger-backend",
-  "trace_id": "550e8400-e29b-41d4-a716-446655440000",
+  "correlationId": "550e8400-e29b-41d4-a716-446655440000",
+  "context": "ProjectsService",
   "message": "Project registered successfully",
-  "context": {
-    "project_id": "proj_123",
-    "developer": "G...",
-    "methodology": "VCS"
-  }
+  "project_id": "proj_123",
+  "methodology": "VCS"
 }
 ```
 
@@ -69,7 +67,41 @@ All logs are JSON with consistent structure:
 | `warn` | Potential issues | Deprecated API, slow query |
 | `error` | Failures | Database error, contract call failed |
 
-### Using Structured Logger
+### Logging from NestJS code
+
+Inside the NestJS app, log through the `@nestjs/common` `Logger`. `main.ts` installs [`AppLogger`](../backend/src/logger/app-logger.ts) as the application logger. It is backed by Winston and writes one JSON object per line with `timestamp`, `level`, `service`, `correlationId` (taken from the current request), `context` and `message`.
+
+```typescript
+import { Injectable, Logger } from '@nestjs/common';
+
+@Injectable()
+export class ProjectsService {
+  private readonly logger = new Logger(ProjectsService.name);
+
+  async register(data: RegisterProjectDto) {
+    this.logger.log('Project registered', { project_id: 'proj_123', methodology: 'VCS' });
+
+    try {
+      await this.registerOnChain(data);
+    } catch (error) {
+      // error(message, stack?, metadata?)
+      this.logger.error('Failed to register project', (error as Error).stack, { project_id: 'proj_123' });
+    }
+  }
+}
+```
+
+Output:
+
+```json
+{"level":"info","message":"Project registered","service":"carbonledger-backend","correlationId":"550e8400-e29b-41d4-a716-446655440000","context":"ProjectsService","project_id":"proj_123","methodology":"VCS","timestamp":"2026-04-28T10:00:00.000Z"}
+```
+
+Don't call `console.log`, `console.error` or other `console` methods in backend code. Their output is unstructured and has no correlation ID, so log aggregation can't parse it. The `no-console` ESLint rule (`npm run lint` in `backend/`, run in CI) rejects them. Spec files are exempt.
+
+### Using Structured Logger outside NestJS
+
+Standalone scripts that run without the Nest app, such as the indexer entry point and the OpenAPI export, use `StructuredLogger`. It writes the same JSON shape straight to stdout and stderr:
 
 ```typescript
 import { StructuredLogger } from './logger/structured-logger';

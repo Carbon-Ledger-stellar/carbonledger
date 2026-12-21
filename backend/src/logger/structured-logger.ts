@@ -101,19 +101,29 @@ export class StructuredLogger {
     return sanitized;
   }
 
+  /**
+   * Writes one JSON line straight to the process stream (#1689). This class is
+   * the log sink for code outside the NestJS app, so it does not go through
+   * console.*; NestJS code should use `new Logger(Context)` from @nestjs/common.
+   */
+  private emit(entry: StructuredLog): void {
+    const stream = entry.level === "error" || entry.level === "warn" ? process.stderr : process.stdout;
+    stream.write(JSON.stringify(entry) + "\n");
+  }
+
   debug(message: string, context?: Record<string, unknown>): void {
-    console.log(JSON.stringify(this.buildLog("debug", message, context)));
+    this.emit(this.buildLog("debug", message, context));
   }
 
   info(message: string, context?: Record<string, unknown>): void {
-    console.log(JSON.stringify(this.buildLog("info", message, context)));
+    this.emit(this.buildLog("info", message, context));
   }
 
   warn(message: string, context?: Record<string, unknown>): void {
-    console.warn(JSON.stringify(this.buildLog("warn", message, context)));
+    this.emit(this.buildLog("warn", message, context));
   }
 
   error(message: string, error?: Error, context?: Record<string, unknown>): void {
-    console.error(JSON.stringify(this.buildLog("error", message, context, error)));
+    this.emit(this.buildLog("error", message, context, error));
   }
 }
