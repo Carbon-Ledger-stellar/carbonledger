@@ -2,7 +2,7 @@
 
 import { MarketListing } from "../lib/api";
 import { formatStroops, formatTonnes, getCountryFlag } from "../lib/carbon-utils";
-import { statusBadge, colors } from "../styles/design-system";
+import { statusBadge, statusGlyph, colors } from "../styles/design-system";
 import { useTranslations } from "next-intl";
 
 interface Props {
@@ -25,6 +25,7 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
   const priceUSDC = formatStroops(listing.pricePerCredit);
   const projectLabel = listing.projectName || listing.projectId;
   const statusLabel = listing.status === "Active" ? t("statusActive") : listing.status;
+  const statusIcon = statusGlyph(listing.status);
 
   return (
     <article
@@ -85,6 +86,9 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
           </h3>
         </div>
         <span style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "0.3rem",
           background: badge.bg,
           color: badge.text,
           border: `1px solid ${badge.border}`,
@@ -94,6 +98,7 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
           fontWeight: 600,
           whiteSpace: "nowrap",
         }}>
+          <span aria-hidden="true">{statusIcon}</span>
           {statusLabel}
         </span>
       </div>
