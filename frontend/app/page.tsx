@@ -98,15 +98,17 @@ export default function HomePage() {
           fontWeight: 600,
           marginBottom: "1.5rem",
         }}>
-          Built on Stellar · Zero fraud · Full provenance
+          Built on Stellar · No fraud · Full history
         </div>
         <h1 className="hero-title" style={{ fontSize: "3.5rem", fontWeight: 900, color: colors.neutral[900], margin: "0 0 1rem", lineHeight: 1.1 }}>
-          Verified Carbon Credits.<br />
-          <span style={{ color: colors.primary[600] }}>Permanent Retirement.</span>
+          Buy Carbon Credits You Can Trust.<br />
+          <span style={{ color: colors.primary[600] }}>Then Retire Them for Good.</span>
         </h1>
         <p className="hero-subtitle" style={{ fontSize: "1.1rem", color: colors.neutral[600], maxWidth: "600px", margin: "0 auto 2rem" }}>
-          Every carbon credit has a complete audit trail from project registration to satellite monitoring to retirement.
-          No fraud. No double-counting. No greenwashing.
+          A <a href="/glossary#carbon-credit" style={{ color: colors.primary[700] }}>carbon credit</a> is one tonne of
+          planet-warming gas kept out of the air. Each credit here is checked by an independent expert, tracked from
+          start to finish, and can be <a href="/glossary#retirement" style={{ color: colors.primary[700] }}>retired</a>{" "}
+          so it is never sold twice. No fraud. No double counting. No greenwashing.
         </p>
         <div className="hero-cta" style={{ display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}>
           <a href="/marketplace" style={{
@@ -116,13 +118,21 @@ export default function HomePage() {
           }}>
             Browse Carbon Credits
           </a>
+          <a href="/glossary" style={{
+            background: "transparent", color: colors.primary[700],
+            border: `1px solid ${colors.primary[300]}`,
+            borderRadius: "0.5rem", padding: "0.875rem 2rem",
+            fontSize: "1rem", fontWeight: 600, textDecoration: "none",
+          }}>
+            Carbon Terms Explained
+          </a>
           <a href="/audit" style={{
             background: "transparent", color: colors.primary[700],
             border: `1px solid ${colors.primary[300]}`,
             borderRadius: "0.5rem", padding: "0.875rem 2rem",
             fontSize: "1rem", fontWeight: 600, textDecoration: "none",
           }}>
-            Public Audit Trail
+            See the Public Records
           </a>
         </div>
       </div>
@@ -133,11 +143,11 @@ export default function HomePage() {
           Array.from({ length: 4 }).map((_, i) => <LoadingSkeleton key={i} variant="PoolStats" />)
         ) : (
           <>
-            <StatCard label="Credits Issued"   value={formatTonnes(stats?.totalCreditsIssued ?? 0)}   icon="🌱" sub="Total CO₂e tokenized" />
-            <StatCard label="Credits Retired"  value={formatTonnes(stats?.totalCreditsRetired ?? 0)}  icon="🔒" sub="Permanently retired on-chain" />
-            <StatCard label="Active Projects"  value={String(stats?.activeProjects ?? 0)}             icon="🌍" sub="Verified projects" />
+            <StatCard label="Credits Issued"   value={formatTonnes(stats?.totalCreditsIssued ?? 0)}   icon="🌱" sub="Tonnes of CO₂e created" />
+            <StatCard label="Credits Retired"  value={formatTonnes(stats?.totalCreditsRetired ?? 0)}  icon="🔒" sub="Cancelled for good" />
+            <StatCard label="Active Projects"  value={String(stats?.activeProjects ?? 0)}             icon="🌍" sub="Checked by experts" />
             <div ref={countRef}>
-              <StatCard label="Total Retired" value={new Intl.NumberFormat().format(activeListingsValue)} icon="🔒" sub="Tonnes of CO₂ retired on-chain" />
+              <StatCard label="Total Retired" value={new Intl.NumberFormat().format(activeListingsValue)} icon="🔒" sub="Tonnes of CO₂ cancelled for good" />
             </div>
             <StatCard label="Market Volume"    value={`$${formatStroops(stats?.marketplaceVolume ?? "0")} USDC`} icon="💹" sub="Total traded" />
           </>
