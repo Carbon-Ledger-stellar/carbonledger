@@ -32,9 +32,11 @@ import { OracleHealthGrid } from '../Admin/OracleHealthGrid'
 import { VerifiersTable }  from '../Admin/VerifiersTable';
 import { ProjectsTable }   from '../Admin/ProjectsTable';
 import PauseAdminPanel from '../../../components/pause/PauseAdminPanel';
+import { useTableDensity, TableDensity } from '../../../lib/table-density';
 
 export default function AdminDashboardPage() {
   const { state: authState, email } = useAdminAuth();
+  const [density, setDensity] = useTableDensity();
 
   const [stats,      setStats]      = useState<AdminStats | null>(null);
   const [oracles,    setOracles]    = useState<OracleHealth[]>([]);
@@ -341,6 +343,45 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* Table density control */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: spacing[3] }}>
+            <span style={{
+              fontFamily: typography.fontFamily.sans,
+              fontSize:   typography.fontSize.sm,
+              color:      colors.neutral[600],
+            }}>
+              Table density
+            </span>
+            <div role="group" aria-label="Table density" style={{ display: 'flex', gap: spacing[2] }}>
+              {(['comfortable', 'compact'] as TableDensity[]).map(option => {
+                const active = density === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setDensity(option)}
+                    style={{
+                      minWidth:     '44px',
+                      minHeight:    '44px',
+                      padding:      `${spacing[2]} ${spacing[4]}`,
+                      fontFamily:   typography.fontFamily.sans,
+                      fontSize:     typography.fontSize.sm,
+                      fontWeight:   active ? typography.fontWeight.semibold : typography.fontWeight.normal,
+                      color:        active ? colors.primary[700] : colors.neutral[600],
+                      background:   active ? colors.primary[50] : colors.surface,
+                      border:       `1px solid ${active ? colors.primary[300] : colors.neutral[200]}`,
+                      borderRadius: borderRadius.md,
+                      cursor:       'pointer',
+                    }}
+                  >
+                    {option === 'compact' ? 'Compact' : 'Comfortable'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Summary cards */}
           <SummaryCards stats={stats} loading={loading} />
 
@@ -353,7 +394,7 @@ export default function AdminDashboardPage() {
           <hr style={{ border: 'none', borderTop: `1px solid ${colors.neutral[200]}`, margin: 0 }} />
 
           {/* Verifiers */}
-          <VerifiersTable verifiers={verifiers} loading={loading} />
+          <VerifiersTable verifiers={verifiers} loading={loading} density={density} />
 
           <hr style={{ border: 'none', borderTop: `1px solid ${colors.neutral[200]}`, margin: 0 }} />
 
@@ -362,6 +403,7 @@ export default function AdminDashboardPage() {
             projects={projects}
             loading={loading}
             onSuspended={handleSuspended}
+            density={density}
           />
 
         </main>
