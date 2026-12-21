@@ -18,8 +18,9 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 FROM python:3.11-slim@sha256:6d85378d88a19cd4d76079817532d62232be95757cb45945a99fec8e8084b9c2 AS runner
 WORKDIR /app
 
-# Security: run as non-root user
-RUN groupadd -r oracle && useradd -r -g oracle oracle
+# Security: run as non-root user with a fixed UID/GID 1001 (#1808)
+RUN groupadd --system --gid 1001 oracle \
+    && useradd --system --uid 1001 --gid oracle --no-create-home --shell /usr/sbin/nologin oracle
 
 # Copy installed packages from deps stage (no gcc needed at runtime)
 COPY --from=deps /install /usr/local
@@ -33,7 +34,7 @@ RUN find . -name "test_*.py" -delete \
     && find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
 
 RUN chown -R oracle:oracle /app
-USER oracle
+USER 1001:1001
 EXPOSE 5001
 
 CMD ["python3", "verification_listener.py"]

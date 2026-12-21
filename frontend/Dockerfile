@@ -26,8 +26,9 @@ RUN npm run build
 FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS runner
 WORKDIR /app
 
-# Security: run as non-root user
-RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
+# Security: run as non-root user (UID/GID 1001) (#1808)
+RUN addgroup -g 1001 -S nodejs && adduser -S -D -H -u 1001 -G nodejs -s /sbin/nologin nodejs \
+    && chown nodejs:nodejs /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -41,7 +42,8 @@ COPY --from=builder --chown=nodejs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nodejs:nodejs /app/.next/static     ./.next/static
 COPY --from=builder --chown=nodejs:nodejs /app/public           ./public
 
-USER nodejs
+# Numeric UID so Kubernetes `runAsNonRoot` can verify it without /etc/passwd
+USER 1001:1001
 EXPOSE 3000
 
 CMD ["node", "server.js"]
