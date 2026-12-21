@@ -9,6 +9,7 @@ import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
 import ErrorBoundary from "./ErrorBoundary";
+import { EmptyState } from "./EmptyState";
 import MapFallbackTable from "./MapFallbackTable";
 import { formatTonnes } from "../lib/carbon-utils";
 import { getProjectTypeColor, MapPin } from "../lib/map-utils";
@@ -52,21 +53,15 @@ function ClusteredMap({ pins }: { pins: MapPin[] }) {
   if (pins.length === 0) {
     return (
       <div
-        style={{
-          height: "420px",
-          width: "100%",
-          borderRadius: "0.75rem",
-          border: "1px solid #e5e7eb",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#6b7280",
-          fontSize: "0.875rem",
-          background: "#f9fafb",
-        }}
         role="status"
       >
-        No projects match the current filters.
+        <EmptyState
+          illustration="search"
+          title="No projects match the current filters"
+          description="Try clearing or widening your filters, or browse the marketplace to find credits."
+          actionLabel="Browse the marketplace"
+          actionHref="/marketplace"
+        />
       </div>
     );
   }
