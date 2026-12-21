@@ -1,0 +1,340 @@
+# NetworkPolicies for the carbonledger namespace (#1807)
+#
+# Model: deny everything, then allow only the flows the platform needs.
+# NetworkPolicies are additive: a connection is allowed if ANY policy that
+# selects the pod allows it, and only when BOTH the sender's egress and the
+# receiver's ingress allow it.
+#
+#   internet ─► ingress-nginx ─► frontend :3000 ─► backend :3000/:3001
+#                            └─► backend  :3000/:3001
+#   backend, indexer ─► pgbouncer :5432 ─► RDS Postgres :5432 (VPC)
+#   backend, indexer ─► ElastiCache Redis :6379 (VPC)
+#   backend ─► jaeger :4318 (OTLP traces)
+#   backend, indexer, frontend ─► public HTTPS :443 (Stellar Horizon/Soroban RPC, public API)
+#   monitoring/prometheus ─► metrics ports on backend, indexer, pgbouncer
+#   every pod ─► kube-dns :53
+#
+# Requires a CNI that enforces NetworkPolicy (Calico, Cilium, AWS VPC CNI with
+# network policy enabled, ...). Kubelet liveness/readiness probes come from the
+# node and are not blocked by these policies on those CNIs.
+#
+# Egress to managed services (RDS, ElastiCache) is limited by port to the
+# RFC 1918 private ranges, because NetworkPolicy cannot match DNS names.
+# Narrow `10.0.0.0/8` etc. to the VPC's data-subnet CIDRs per environment.
+# Public HTTPS egress excludes all private, link-local and cloud metadata
+# (169.254.169.254) addresses. For FQDN-level egress control (e.g. only
+# *.stellar.org), use Cilium CiliumNetworkPolicy toFQDNs or Calico
+# GlobalNetworkPolicy domains on top of these.
+#
+# Simulated in CI by tests/infra/test_devops_hardening.py (allowed and denied flows).
+
+# ── 1. Default deny: no ingress and no egress for any pod in the namespace ─────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: carbonledger
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+---
+# ── 2. DNS: every pod may resolve names via kube-dns ─────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: carbonledger
+spec:
+  podSelector: {}
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+---
+# ── 3. Frontend (Next.js) ────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend
+  namespace: carbonledger
+spec:
+  podSelector:
+    matchLabels:
+      app: carbonledger
+      component: frontend
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Public traffic arrives only through the ingress controller
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 3000
+  egress:
+  # Server-side rendering calls the API in-cluster
+  - to:
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: backend
+    ports:
+    - protocol: TCP
+      port: 3000
+    - protocol: TCP
+      port: 3001
+  # Public HTTPS only (NEXT_PUBLIC_API_URL, Stellar Horizon); never private ranges
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+    ports:
+    - protocol: TCP
+      port: 443
+---
+# ── 4. Backend API (stable + canary share these labels) ──────────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend
+  namespace: carbonledger
+spec:
+  podSelector:
+    matchLabels:
+      app: carbonledger
+      component: backend
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # API traffic from the ingress controller and the frontend
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: frontend
+    ports:
+    - protocol: TCP
+      port: 3000
+    - protocol: TCP
+      port: 3001
+  # Metrics scraped by Prometheus
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 3001
+    - protocol: TCP
+      port: 9100
+  egress:
+  # Database access only through PgBouncer
+  - to:
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: pgbouncer
+    ports:
+    - protocol: TCP
+      port: 5432
+  # ElastiCache Redis in the VPC
+  - to:
+    - ipBlock:
+        cidr: 10.0.0.0/8
+    - ipBlock:
+        cidr: 172.16.0.0/12
+    - ipBlock:
+        cidr: 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 6379
+  # OTLP traces to Jaeger
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: jaeger
+    ports:
+    - protocol: TCP
+      port: 4318
+  # Public HTTPS only (Stellar Horizon / Soroban RPC); never private ranges
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+    ports:
+    - protocol: TCP
+      port: 443
+---
+# ── 5. Indexer ───────────────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: indexer
+  namespace: carbonledger
+spec:
+  podSelector:
+    matchLabels:
+      app: carbonledger
+      component: indexer
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Health/metrics endpoint scraped by Prometheus
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 3001
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: pgbouncer
+    ports:
+    - protocol: TCP
+      port: 5432
+  # Postgres (RDS) and Redis (ElastiCache) in the VPC
+  - to:
+    - ipBlock:
+        cidr: 10.0.0.0/8
+    - ipBlock:
+        cidr: 172.16.0.0/12
+    - ipBlock:
+        cidr: 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 5432
+    - protocol: TCP
+      port: 6379
+  # Public HTTPS only (Stellar Horizon / Soroban RPC)
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+    ports:
+    - protocol: TCP
+      port: 443
+---
+# ── 6. PgBouncer ─────────────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pgbouncer
+  namespace: carbonledger
+spec:
+  podSelector:
+    matchLabels:
+      app: carbonledger
+      component: pgbouncer
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: backend
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: indexer
+    ports:
+    - protocol: TCP
+      port: 5432
+  # pgbouncer-exporter metrics
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 9127
+  egress:
+  # RDS Postgres in the VPC
+  - to:
+    - ipBlock:
+        cidr: 10.0.0.0/8
+    - ipBlock:
+        cidr: 172.16.0.0/12
+    - ipBlock:
+        cidr: 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 5432
+---
+# ── 7. Jaeger (OTLP collector, if deployed in this namespace) ────────────────
+# Receives traces from the backend; needs no egress beyond DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jaeger
+  namespace: carbonledger
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: jaeger
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: carbonledger
+          component: backend
+    ports:
+    - protocol: TCP
+      port: 4317
+    - protocol: TCP
+      port: 4318
