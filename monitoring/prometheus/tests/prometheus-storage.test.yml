@@ -1,0 +1,88 @@
+# promtool unit tests for alerts/prometheus-storage.yml (#1806)
+# Run: promtool test rules monitoring/prometheus/tests/prometheus-storage.test.yml
+rule_files:
+  - ../alerts/prometheus-storage.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Volume at 85% of capacity for longer than 15m -> fires
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-data-prometheus-0"}'
+        values: '42500000000x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-data-prometheus-0"}'
+        values: '50000000000x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PrometheusStorageVolumeAbove80Percent
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PrometheusStorageVolumeAbove80Percent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: platform
+              service: prometheus
+              namespace: monitoring
+              persistentvolumeclaim: prometheus-data-prometheus-0
+            exp_annotations:
+              summary: "Prometheus volume prometheus-data-prometheus-0 is 85% full"
+              description: |
+                The Prometheus data volume monitoring/prometheus-data-prometheus-0 is above 80%
+                of its capacity. If it fills up, Prometheus stops ingesting samples and metrics needed for
+                incident review are lost. Resize the PVC or lower the retention.
+              runbook_url: "https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/monitoring/prometheus/README.md#storage-alerts"
+
+  # Volume at 70% -> stays quiet; a PVC of another app is ignored
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-data-prometheus-0"}'
+        values: '35000000000x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-data-prometheus-0"}'
+        values: '50000000000x30'
+      - series: 'kubelet_volume_stats_used_bytes{namespace="carbonledger",persistentvolumeclaim="other-data"}'
+        values: '49000000000x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="carbonledger",persistentvolumeclaim="other-data"}'
+        values: '50000000000x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PrometheusStorageVolumeAbove80Percent
+        exp_alerts: []
+
+  # TSDB blocks at 90% of the 40GB retention size cap -> fires
+  - interval: 1m
+    input_series:
+      - series: 'prometheus_tsdb_storage_blocks_bytes{instance="localhost:9090",job="prometheus"}'
+        values: '36000000000x30'
+      - series: 'prometheus_tsdb_retention_limit_bytes{instance="localhost:9090",job="prometheus"}'
+        values: '40000000000x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PrometheusTSDBAbove80PercentOfRetentionSize
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: platform
+              service: prometheus
+              instance: localhost:9090
+              job: prometheus
+            exp_annotations:
+              summary: "Prometheus TSDB on localhost:9090 is 90% of its retention size limit"
+              description: |
+                Persisted TSDB blocks are above 80% of --storage.tsdb.retention.size. Once the limit is hit
+                Prometheus deletes the oldest blocks, so less than the configured 15 days of history will be
+                available for post-incident analysis. Check for a cardinality increase or grow the volume.
+              runbook_url: "https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/monitoring/prometheus/README.md#storage-alerts"
+
+  # No size limit configured (limit = 0) -> never fires
+  - interval: 1m
+    input_series:
+      - series: 'prometheus_tsdb_storage_blocks_bytes{instance="localhost:9090",job="prometheus"}'
+        values: '36000000000x30'
+      - series: 'prometheus_tsdb_retention_limit_bytes{instance="localhost:9090",job="prometheus"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PrometheusTSDBAbove80PercentOfRetentionSize
+        exp_alerts: []
