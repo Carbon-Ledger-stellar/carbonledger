@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { PendingVerifierProject } from "../lib/api";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 export type VerifierDecision = "verify" | "reject";
 
@@ -28,6 +29,8 @@ export default function VerifierConfirmDialog({
 }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useScrollLock(true);
 
   useEffect(() => {
     cancelRef.current?.focus();

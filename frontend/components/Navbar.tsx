@@ -8,6 +8,7 @@ import { useTheme } from '@/lib/theme-context';
 import { useEffect, useState } from 'react';
 import { useAppLocale } from '@/components/LocaleProvider';
 import { locales, type AppLocale } from '@/i18n/routing';
+import { useScrollLock } from '@/hooks/useScrollLock';
 
 const NAV_LINKS = [
   { href: '/marketplace', labelKey: 'marketplace' },
@@ -30,6 +31,8 @@ export default function Navbar() {
   const { theme, setTheme } = useTheme();
   const [networkWarning, setNetworkWarning] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useScrollLock(drawerOpen);
 
   useEffect(() => {
     if (isConnected) {

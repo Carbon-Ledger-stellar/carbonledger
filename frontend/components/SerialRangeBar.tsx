@@ -16,6 +16,7 @@ import {
   STATUS_DEFS,
 } from "../lib/serial-range-bar-helpers";
 import { colors } from "../styles/design-system";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 // Re-export pure helpers so consumers (and tests) can import from here.
 export { buildAccessibleSummary, segmentAriaLabel, segmentTooltip, STATUS_DEFS };
@@ -78,6 +79,8 @@ function RetirementCertificateDrawer({
   onClose: () => void;
 }) {
   const { data: retirement, isLoading } = useRetirement(retirementId);
+
+  useScrollLock(true);
 
   return (
     <div

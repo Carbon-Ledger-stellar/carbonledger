@@ -26,6 +26,7 @@ import { useEffect, useRef, useState } from "react";
 import { colors } from "../styles/design-system";
 import { formatStroops, formatTonnes } from "../lib/carbon-utils";
 import type { MarketListing } from "../lib/api";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 interface Props {
   listing: MarketListing;
@@ -45,6 +46,8 @@ export default function DelistConfirmDialog({ listing, onConfirm, onCancel }: Pr
   const [error, setError] = useState(null as string | null);
 
   const projectLabel = listing.projectName || listing.projectId;
+
+  useScrollLock(true);
 
   // Focus cancel button on mount; trap Tab within the dialog.
   useEffect(() => {

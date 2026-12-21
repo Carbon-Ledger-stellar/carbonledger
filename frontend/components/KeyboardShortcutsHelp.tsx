@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { colors } from "../styles/design-system";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 export interface ShortcutEntry {
   keys: string;
@@ -26,6 +27,8 @@ interface Props {
 export default function KeyboardShortcutsHelp({ onClose }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useScrollLock(true);
 
   useEffect(() => {
     const trigger = document.activeElement as HTMLElement | null;
