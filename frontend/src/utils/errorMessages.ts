@@ -87,16 +87,62 @@ export function getRateLimitMessage(error: ApiErrorLike | null | undefined): str
   return `Too many requests. Please wait ${formatWait(seconds)} and try again.`;
 }
 
+export const SUPPORT_EMAIL = 'support@carbonledger.io';
+export const SUPPORT_HREF = `mailto:${SUPPORT_EMAIL}`;
+
+const GENERIC_ERROR_MESSAGE = 'Something went wrong. Please try again.';
+
+/**
+ * Matches raw HTTP status text and status-code phrasing that must never be
+ * shown to end users, e.g. "500 Internal Server Error", "Request failed with
+ * status 502", "Failed to load order book: 503 Service Unavailable".
+ */
+const TECHNICAL_ERROR_PATTERN =
+  /\b(?:[45]\d{2}\s+(?:internal server error|bad gateway|service unavailable|gateway timeout|not found|bad request|unauthorized|forbidden|too many requests|unprocessable entity|conflict|request timeout|method not allowed|not acceptable|payload too large|unsupported media type|im a teapot|unprocessable|gateway time-?out)\b|internal server error|bad gateway|service unavailable|gateway time-?out|request failed with status\s*\d{0,3}|status\s*code\s*\d{3}|http\s*[45]\d{2}|error\s*[45]\d{2}|[45]\d{2}\s*error)\b/i;
+
+/**
+ * Returns true when a message leaks raw HTTP status text or status codes that
+ * should stay server-side.
+ */
+export function isTechnicalErrorMessage(message: string | null | undefined): boolean {
+  if (!message) {
+    return false;
+  }
+  return TECHNICAL_ERROR_PATTERN.test(message);
+}
+
 /**
  * Resolve a user-facing error message. Rate-limit (429) responses get a
- * dedicated retry hint; everything else falls back to the provided message.
+ * dedicated retry hint; messages that leak raw HTTP status text are replaced
+ * with plain language; everything else falls back to the provided message.
  */
 export function getErrorMessage(
   error: ApiErrorLike | null | undefined,
-  fallback = 'Something went wrong. Please try again.'
+  fallback = GENERIC_ERROR_MESSAGE
 ): string {
   if (isRateLimitError(error)) {
     return getRateLimitMessage(error);
   }
-  return error?.message || fallback;
+  const message = error?.message;
+  if (!message || isTechnicalErrorMessage(message)) {
+    return fallback;
+  }
+  return message;
+}
+
+/**
+ * Log the technical details of an error server-side (or to the browser
+ * console in the client) so the raw status code is never lost while the user
+ * only ever sees plain language.
+ */
+export function logTechnicalError(
+  error: ApiErrorLike | null | undefined,
+  context: string
+): void {
+  const status = error ? getStatus(error) : undefined;
+  // eslint-disable-next-line no-console
+  console.error(`[${context}]`, {
+    status,
+    message: error?.message,
+  });
 }
