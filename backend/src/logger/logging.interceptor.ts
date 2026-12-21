@@ -21,6 +21,67 @@ const SLOW_QUERY_THRESHOLD_MS = parseInt(
   10,
 );
 
+/**
+ * Keys whose values must never reach the logs. Matching is case-insensitive
+ * and substring-based so variants such as `accessToken`, `refresh_token`,
+ * `clientSecret`, `x-api-key` or `Authorization` are all caught.
+ */
+const SENSITIVE_KEY_PATTERNS = [
+  "password",
+  "passwd",
+  "passphrase",
+  "token",
+  "secret",
+  "authorization",
+  "credential",
+  "apikey",
+  "api_key",
+  "api-key",
+  "privatekey",
+  "private_key",
+  "private-key",
+  "mnemonic",
+  "seedphrase",
+  "seed_phrase",
+  "seed-phrase",
+  "signature",
+  "cookie",
+];
+
+export const REDACTED = "[REDACTED]";
+
+function isSensitiveKey(key: string): boolean {
+  const normalized = key.toLowerCase().replace(/\s+/g, "");
+  return SENSITIVE_KEY_PATTERNS.some((pattern) => normalized.includes(pattern));
+}
+
+/**
+ * Recursively redact sensitive fields from a request/response body before it
+ * is written to the logs. Handles nested objects, arrays and circular refs.
+ */
+export function redactSensitiveData<T>(value: T, seen = new WeakSet<object>()): T {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+
+  if (seen.has(value as object)) {
+    return "[Circular]" as unknown as T;
+  }
+  seen.add(value as object);
+
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveData(item, seen)) as unknown as T;
+  }
+
+  const result: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    result[key] = isSensitiveKey(key)
+      ? REDACTED
+      : redactSensitiveData(val, seen);
+  }
+  return result as T;
+}
+
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   constructor(private readonly logger: LoggerService) {}
@@ -53,14 +114,14 @@ export class LoggingInterceptor implements NestInterceptor {
       endpoint:    `${method} ${path}`,
       contract_id: contractId,
       ip:          req.ip,
-      params:      req.params,
-      query:       req.query,
-      body:        req.body,
+      params:      redactSensitiveData(req.params),
+      query:       redactSensitiveData(req.query),
+      body:        redactSensitiveData(req.body),
     });
 
     return next.handle().pipe(
       tap({
-        next: () => {
+        next: (responseBody: unknown) => {
           const duration   = Date.now() - start;
           const statusCode = res.statusCode as number;
 
@@ -96,6 +157,7 @@ export class LoggingInterceptor implements NestInterceptor {
             contract_id: contractId,
             statusCode,
             duration,
+            body:        redactSensitiveData(responseBody),
           });
         },
         error: (err: Error) => {
