@@ -38,20 +38,29 @@ export interface OnboardingFlowProps {
   onSkip?: () => void;
 }
 
-const ROLE_CONFIG: Record<UserRole, { label: string; icon: string; description: string }> = {
+/**
+ * Role illustrations are abstract, culturally neutral glyphs drawn with the
+ * design-system accent colour. They intentionally avoid depicting people,
+ * skin tones, clothing or region-specific symbols so the onboarding flow
+ * represents every user equally.
+ */
+const ROLE_ILLUSTRATIONS: Record<UserRole, string> = {
+  buyer: `<svg viewBox="0 0 48 48" role="presentation" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="14" width="32" height="24" rx="4"/><path d="M18 14v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3"/><path d="M8 24h32"/></svg>`,
+  developer: `<svg viewBox="0 0 48 48" role="presentation" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 40V22"/><path d="M24 22c0-7 5-12 12-12 0 7-5 12-12 12Z"/><path d="M24 28c0-5-4-9-9-9 0 5 4 9 9 9Z"/><path d="M16 40h16"/></svg>`,
+  verifier: `<svg viewBox="0 0 48 48" role="presentation" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6l14 5v11c0 9-6 16-14 20-8-4-14-11-14-20V11l14-5Z"/><path d="M17 24l5 5 9-10"/></svg>`,
+};
+
+const ROLE_CONFIG: Record<UserRole, { label: string; description: string }> = {
   buyer: {
     label: "Buyer",
-    icon: "💼",
     description: "Purchase and retire verified carbon credits on behalf of your organisation.",
   },
   developer: {
     label: "Project Developer",
-    icon: "🌱",
     description: "Register, monitor and mint carbon credits from your sustainability project.",
   },
   verifier: {
     label: "Verifier",
-    icon: "✅",
     description: "Audit and certify projects to ensure they meet registry standards.",
   },
 };
@@ -128,7 +137,8 @@ const styles = `
   .onboarding-flow__role { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.5rem; border: 2px solid var(--onboarding-border); border-radius: 0.75rem; padding: 1.1rem 0.75rem; cursor: pointer; transition: border-color 200ms, background 200ms; }
   .onboarding-flow__role:has(input:checked) { border-color: var(--onboarding-accent); background: color-mix(in srgb, var(--onboarding-accent) 8%, var(--onboarding-surface)); }
   .onboarding-flow__role input { position: absolute; opacity: 0; pointer-events: none; }
-  .onboarding-flow__role-icon { font-size: 2rem; line-height: 1; }
+  .onboarding-flow__role-icon { display: grid; place-items: center; width: 3rem; height: 3rem; color: var(--onboarding-accent-dark); }
+  .onboarding-flow__role-icon svg { width: 100%; height: 100%; }
   .onboarding-flow__role-label { font-weight: 700; font-size: 0.9rem; }
   .onboarding-flow__role-desc { color: var(--onboarding-muted); font-size: 0.78rem; line-height: 1.45; }  .onboarding-flow__error { color: #b91c1c; font-size: 0.875rem; margin: 0.65rem 0 0; }
   .onboarding-flow__actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-top: 1px solid var(--onboarding-border); padding: 1rem 1.5rem; }
@@ -274,7 +284,11 @@ export default function OnboardingFlow({
                               checked={role === r}
                               onChange={() => setRole(r)}
                             />
-                            <span className="onboarding-flow__role-icon" aria-hidden="true">{cfg.icon}</span>
+                            <span
+                              className="onboarding-flow__role-icon"
+                              aria-hidden="true"
+                              dangerouslySetInnerHTML={{ __html: ROLE_ILLUSTRATIONS[r] }}
+                            />
                             <span className="onboarding-flow__role-label">{cfg.label}</span>
                             <span className="onboarding-flow__role-desc">{cfg.description}</span>
                           </label>
