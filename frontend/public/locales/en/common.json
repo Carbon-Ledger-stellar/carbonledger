@@ -82,7 +82,8 @@
     "purchaseAria": "Purchase carbon credits from {project}",
     "addToCartAria": "Add {project} to cart",
     "cardAria": "{project} — {methodology} {vintageYear}",
-    "statusActive": "Active"
+    "statusActive": "Active",
+    "actionsMenuAria": "Actions for {project}"
   },
   "retirementCertificate": {
     "mainAria": "Carbon Credit Retirement Certificate",
