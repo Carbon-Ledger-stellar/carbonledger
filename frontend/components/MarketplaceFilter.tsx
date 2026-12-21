@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { colors } from "../styles/design-system";
 import SearchAutocomplete from "./SearchAutocomplete";
+import { Select } from "./Select";
 
 export interface FilterState {
   methodology:  string;
@@ -70,27 +71,27 @@ function FilterFields({ filters, onChange }: { filters: FilterState; onChange: (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "1rem" }}>
       <div>
         <label htmlFor="filter-methodology" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("methodology")}</label>
-        <select id="filter-methodology" style={controlStyle} value={filters.methodology} onChange={e => onChange("methodology", e.target.value)} aria-label={t("filterByMethodology")}>
+        <Select id="filter-methodology" value={filters.methodology} onChange={e => onChange("methodology", e.target.value)} aria-label={t("filterByMethodology")}>
           {METHODOLOGIES.map(m => <option key={m} value={m}>{m || t("all")}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-vintage" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("vintageYear")}</label>
-        <select id="filter-vintage" style={controlStyle} value={filters.vintageYear} onChange={e => onChange("vintageYear", e.target.value)} aria-label={t("filterByVintage")}>
+        <Select id="filter-vintage" value={filters.vintageYear} onChange={e => onChange("vintageYear", e.target.value)} aria-label={t("filterByVintage")}>
           {VINTAGES.map(v => <option key={v} value={v}>{v || t("all")}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-project-type" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("projectType")}</label>
-        <select id="filter-project-type" style={controlStyle} value={filters.projectType} onChange={e => onChange("projectType", e.target.value)} aria-label={t("filterByProjectType")}>
+        <Select id="filter-project-type" value={filters.projectType} onChange={e => onChange("projectType", e.target.value)} aria-label={t("filterByProjectType")}>
           {PROJECT_TYPES.map(pt => <option key={pt} value={pt}>{pt === "" ? t("all") : t(`projectType${pt.replace(/[^a-zA-Z]/g, "")}`)}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-country" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("country")}</label>
-        <select id="filter-country" style={controlStyle} value={filters.country} onChange={e => onChange("country", e.target.value)} aria-label={t("filterByCountry")}>
+        <Select id="filter-country" value={filters.country} onChange={e => onChange("country", e.target.value)} aria-label={t("filterByCountry")}>
           {COUNTRIES.map(c => <option key={c} value={c}>{c || t("all")}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-min-price" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("minPrice")}</label>

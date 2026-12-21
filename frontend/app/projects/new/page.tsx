@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { registerProject, uploadToIpfs, FieldErrors } from "../../../lib/api";
 import { colors } from "../../../styles/design-system";
 import Toast, { useToast } from "../../../components/Toast";
+import { Select } from "../../../components/Select";
 
 const METHODOLOGIES = ["VCS", "Gold Standard", "ACR", "CAR"];
 const PROJECT_TYPES = ["Forestry", "Renewable Energy", "Methane Capture", "Blue Carbon", "Soil Carbon"];
@@ -88,29 +89,29 @@ export default function NewProjectPage() {
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
           <Field id="methodology" label="Methodology" error={fieldErrors.methodology}>
-            <select id="methodology" style={{ ...inputStyle, borderColor: fieldErrors.methodology ? "#dc2626" : colors.neutral[300] }}
+            <Select id="methodology" invalid={Boolean(fieldErrors.methodology)}
               value={fields.methodology} onChange={e => set("methodology", e.target.value)} required>
               <option value="">Select…</option>
               {METHODOLOGIES.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
+            </Select>
           </Field>
 
           <Field id="projectType" label="Project Type" error={fieldErrors.projectType}>
-            <select id="projectType" style={{ ...inputStyle, borderColor: fieldErrors.projectType ? "#dc2626" : colors.neutral[300] }}
+            <Select id="projectType" invalid={Boolean(fieldErrors.projectType)}
               value={fields.projectType} onChange={e => set("projectType", e.target.value)} required>
               <option value="">Select…</option>
               {PROJECT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
+            </Select>
           </Field>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
           <Field id="country" label="Country" error={fieldErrors.country}>
-            <select id="country" style={{ ...inputStyle, borderColor: fieldErrors.country ? "#dc2626" : colors.neutral[300] }}
+            <Select id="country" invalid={Boolean(fieldErrors.country)}
               value={fields.country} onChange={e => set("country", e.target.value)} required>
               <option value="">Select…</option>
               {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Select>
           </Field>
 
           <Field id="vintageYear" label="Vintage Year" error={fieldErrors.vintageYear}>

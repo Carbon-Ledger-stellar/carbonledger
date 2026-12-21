@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { MarketplaceSortControls } from './MarketplaceSortControls';
+import { Select } from '../Select';
 
 export type MarketplaceFilters = {
   category?: string;
@@ -119,7 +120,7 @@ export function MarketplaceFilter({ categories = [], onChange }: MarketplaceFilt
         onChange={(e) => updateFilters({ search: e.target.value || undefined })}
       />
 
-      <select
+      <Select
         value={filters.category ?? ''}
         onChange={(e) => updateFilters({ category: e.target.value || undefined })}
       >
@@ -129,7 +130,7 @@ export function MarketplaceFilter({ categories = [], onChange }: MarketplaceFilt
             {category}
           </option>
         ))}
-      </select>
+      </Select>
 
       <input
         type="number"

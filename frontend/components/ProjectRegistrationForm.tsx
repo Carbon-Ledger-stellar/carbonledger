@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { colors, borderRadius, shadows } from "../styles/design-system";
 import { useFormValidation, ValidationRule } from "../hooks/useFormValidation";
+import { Select } from "./Select";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
@@ -275,50 +276,50 @@ export default function ProjectRegistrationForm() {
           </Field>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
             <Field label="Methodology" error={errors.methodology} fieldId="field-methodology">
-              <select
+              <Select
                 id="field-methodology"
-                aria-invalid={!!errors.methodology || undefined}
+                invalid={!!errors.methodology}
                 aria-describedby={errors.methodology ? "field-methodology-error" : undefined}
-                style={inputStyle(!!errors.methodology)} value={form.methodology} onChange={set("methodology")}
+                value={form.methodology} onChange={set("methodology")}
                 onBlur={() => handleBlur('methodology')}>
                 <option value="">Select...</option>
                 {METHODOLOGIES.map(m => <option key={m}>{m}</option>)}
-              </select>
+              </Select>
             </Field>
             <Field label="Project Type" error={errors.projectType} fieldId="field-projectType">
-              <select
+              <Select
                 id="field-projectType"
-                aria-invalid={!!errors.projectType || undefined}
+                invalid={!!errors.projectType}
                 aria-describedby={errors.projectType ? "field-projectType-error" : undefined}
-                style={inputStyle(!!errors.projectType)} value={form.projectType} onChange={set("projectType")}
+                value={form.projectType} onChange={set("projectType")}
                 onBlur={() => handleBlur('projectType')}>
                 <option value="">Select...</option>
                 {PROJECT_TYPES.map(t => <option key={t}>{t}</option>)}
-              </select>
+              </Select>
             </Field>
           </div>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
             <Field label="Country" error={errors.country} fieldId="field-country">
-              <select
+              <Select
                 id="field-country"
-                aria-invalid={!!errors.country || undefined}
+                invalid={!!errors.country}
                 aria-describedby={errors.country ? "field-country-error" : undefined}
-                style={inputStyle(!!errors.country)} value={form.country} onChange={set("country")}
+                value={form.country} onChange={set("country")}
                 onBlur={() => handleBlur('country')}>
                 <option value="">Select...</option>
                 {COUNTRIES.map(c => <option key={c}>{c}</option>)}
-              </select>
+              </Select>
             </Field>
             <Field label="Vintage Year" error={errors.vintageYear} fieldId="field-vintageYear">
-              <select
+              <Select
                 id="field-vintageYear"
-                aria-invalid={!!errors.vintageYear || undefined}
+                invalid={!!errors.vintageYear}
                 aria-describedby={errors.vintageYear ? "field-vintageYear-error" : undefined}
-                style={inputStyle(!!errors.vintageYear)} value={form.vintageYear} onChange={set("vintageYear")}
+                value={form.vintageYear} onChange={set("vintageYear")}
                 onBlur={() => handleBlur('vintageYear')}>
                 <option value="">Select...</option>
                 {["2020","2021","2022","2023","2024","2025"].map(y => <option key={y}>{y}</option>)}
-              </select>
+              </Select>
             </Field>
           </div>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>

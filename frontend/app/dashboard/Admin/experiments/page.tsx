@@ -24,6 +24,7 @@ import {
   updateExperiment,
 } from '../../../../lib/experiments';
 import { borderRadius, colors, spacing, typography } from '../../../../styles/design-system';
+import { Select } from '../../../../components/Select';
 
 const ROLLOUT_STEPS = [0, 10, 25, 50, 100];
 
@@ -186,14 +187,16 @@ export default function ExperimentsDashboardPage() {
                 </label>
                 <label style={{ fontSize: typography.fontSize.xs, color: colors.neutral[500] }}>
                   Rollout
-                  <select
+                  <Select
                     disabled={busy}
                     value={results.state.rolloutPercent}
                     onChange={(e) => change({ rolloutPercent: Number(e.target.value) })}
+                    size="sm"
+                    fullWidth={false}
                     style={{ marginLeft: spacing[2] }}
                   >
                     {ROLLOUT_STEPS.map((p) => <option key={p} value={p}>{p}%</option>)}
-                  </select>
+                  </Select>
                 </label>
                 <div style={{ display: 'flex', gap: spacing[2], flexWrap: 'wrap' }}>
                   {results.state.status !== 'running' && (

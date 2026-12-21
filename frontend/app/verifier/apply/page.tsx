@@ -2,6 +2,7 @@
 import { useState, useRef } from "react";
 import { useOfflineSync } from "../../../hooks/useOfflineSync";
 import { useNetworkStatus } from "../../../hooks/useNetworkStatus";
+import { Select } from "../../../components/Select";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
@@ -120,14 +121,13 @@ export default function VerifierApplyPage() {
 
         <label>
           Accreditation Body
-          <select required value={form.accreditationBody} onChange={set("accreditationBody")}
-            style={inputStyle}>
+          <Select required value={form.accreditationBody} onChange={set("accreditationBody")}>
             <option value="">Select...</option>
             <option value="Gold Standard">Gold Standard</option>
             <option value="Verra VCS">Verra VCS</option>
             <option value="American Carbon Registry">American Carbon Registry</option>
             <option value="Climate Action Reserve">Climate Action Reserve</option>
-          </select>
+          </Select>
         </label>
 
         <label>

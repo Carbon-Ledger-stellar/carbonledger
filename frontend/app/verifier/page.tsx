@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Select } from '../../components/Select';
 
 const STATUS_OPTIONS = ['pending', 'approved', 'rejected'] as const;
 type StatusFilter = (typeof STATUS_OPTIONS)[number] | 'all';
@@ -83,7 +84,7 @@ export default function VerifierDashboard({ projects }: VerifierDashboardProps) 
     <div className="verifier-dashboard">
       <div className="verifier-filters">
         <label htmlFor="status-filter">Status</label>
-        <select
+        <Select
           id="status-filter"
           value={status}
           onChange={(event) => handleStatusChange(event.target.value as StatusFilter)}
@@ -94,10 +95,10 @@ export default function VerifierDashboard({ projects }: VerifierDashboardProps) 
               {option.charAt(0).toUpperCase() + option.slice(1)}
             </option>
           ))}
-        </select>
+        </Select>
 
         <label htmlFor="methodology-filter">Methodology</label>
-        <select
+        <Select
           id="methodology-filter"
           value={methodology}
           onChange={(event) => handleMethodologyChange(event.target.value as MethodologyFilter)}
@@ -107,7 +108,7 @@ export default function VerifierDashboard({ projects }: VerifierDashboardProps) 
               {option === 'all' ? 'All methodologies' : option}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {filteredProjects.length === 0 ? (
