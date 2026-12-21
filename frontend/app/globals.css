@@ -256,14 +256,22 @@ input[type="button"],
   color: var(--text-primary);
   padding: 8px;
   z-index: 100;
-  transition: top 0.3s;
 }
 
 .skip-link:focus {
   top: 0;
 }
 
-/* ── prefers-reduced-motion — disable non-essential animations globally ───── */
+/* ── prefers-reduced-motion (issue #1758) ───────────────────────────────────
+   Motion is opt-in: every animation/transition below is gated on
+   `prefers-reduced-motion: no-preference`. Users who prefer reduced motion get
+   a plain opacity fade (or no animation at all) instead of movement. */
+@media (prefers-reduced-motion: no-preference) {
+  .skip-link {
+    transition: top 0.3s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -277,6 +285,19 @@ input[type="button"],
      element stays visible without flashing. */
   .skip-link {
     transition: none;
+  }
+  /* Reduced-motion fallback: a short opacity fade instead of movement. */
+  .reduced-motion-fade {
+    animation: reduced-motion-fade 150ms ease both !important;
+  }
+}
+
+@keyframes reduced-motion-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -434,7 +455,8 @@ img.lazy {
 .pause-status-chip.is-paused { color: var(--color-suspended-text); background: var(--color-suspended-bg); border-color: var(--color-suspended-border); }
 .pause-status-chip > span, .pause-contract-state > span { width: 7px; height: 7px; border-radius: 99px; background: currentColor; }
 .pause-contract-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.pause-contract-card { padding: 18px; border: 1px solid var(--color-neutral-200); border-radius: 12px; background: var(--color-surface); transition: border-color .18s, box-shadow .18s, transform .18s; }
+.pause-contract-card { padding: 18px; border: 1px solid var(--color-neutral-200); border-radius: 12px; background: var(--color-surface); }
+@media (prefers-reduced-motion: no-preference) { .pause-contract-card { transition: border-color .18s, box-shadow .18s, transform .18s; } }
 .pause-contract-card:hover { border-color: var(--color-primary-300); box-shadow: 0 8px 20px rgb(15 23 42 / 7%); transform: translateY(-1px); }
 .pause-contract-card.is-paused { border-color: var(--color-suspended-border); background: color-mix(in srgb, var(--color-suspended-bg) 25%, var(--color-surface)); }
 .pause-contract-card__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -443,7 +465,8 @@ img.lazy {
 .pause-contract-state { padding: 5px 8px; color: var(--color-verified-text); background: var(--color-verified-bg); border: 1px solid var(--color-verified-border); border-radius: 999px; font-size: 10px; font-weight: 700; }
 .pause-contract-state.is-paused { color: var(--color-suspended-text); background: var(--color-suspended-bg); border-color: var(--color-suspended-border); }
 .pause-contract-card__meta { min-height: 29px; display: flex; align-items: center; color: var(--text-tertiary); font-size: 11px; margin: 16px 0 12px; }
-.pause-action-button, .pause-primary-button, .pause-secondary-button { min-height: 42px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+.pause-action-button, .pause-primary-button, .pause-secondary-button { min-height: 42px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) { .pause-action-button, .pause-primary-button, .pause-secondary-button { transition: background .15s, border-color .15s, transform .15s; } }
 .pause-action-button { width: 100%; display: inline-flex; justify-content: center; align-items: center; gap: 8px; padding: 9px 12px; }
 .pause-action-button:hover, .pause-primary-button:hover { transform: translateY(-1px); }
 .pause-action-button.is-pause, .pause-primary-button.is-danger { color: #fff; background: #be123c; }
