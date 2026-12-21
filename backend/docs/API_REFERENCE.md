@@ -1259,6 +1259,8 @@ Future changes will require explicit version bump. Legacy versions will be suppo
 
 #### `POST /api/v1/marketplace/purchase`
 - Auth: Bearer JWT with role `corporation` or `admin`
+- Headers:
+  - `Idempotency-Key` (required): UUID v4. Retried requests with the same key within 24 hours replay the original response (`Idempotent-Replayed: true`) instead of creating a duplicate order. Reusing a key with a different body returns `422 Unprocessable Entity`. Keys are stored in Redis with a 24h TTL (configurable via `IDEMPOTENCY_TTL_SECONDS`).
 - Request body schema (`PurchaseDto`):
 ```json
 {

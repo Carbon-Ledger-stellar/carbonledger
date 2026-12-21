@@ -279,6 +279,7 @@ export class AppModule implements NestModule {
       .forRoutes(
         { path: 'credits/mint',           method: RequestMethod.POST },
         { path: 'marketplace/purchase',   method: RequestMethod.POST },
+        { path: 'purchases',              method: RequestMethod.POST },
         { path: 'retirements',            method: RequestMethod.POST },
         { path: 'retirements/bulk',        method: RequestMethod.POST },
       );

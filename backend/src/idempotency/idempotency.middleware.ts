@@ -33,6 +33,7 @@ const UUID_V4_RE =
 
 const REQUIRED_ENDPOINTS = [
   'POST:/marketplace/purchase',
+  'POST:/purchases',
   'POST:/retirements',
   'POST:/retirements/retire',
   'POST:/retirements/bulk',
