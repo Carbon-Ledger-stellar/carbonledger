@@ -154,7 +154,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       >
         {loading ? (
           <>
-            <span style={spinnerStyle} aria-hidden="true" />
+            <span
+              role="status"
+              aria-label="Loading..."
+              style={spinnerStyle}
+            />
             <span>{children}</span>
           </>
         ) : (

@@ -115,7 +115,11 @@ function Spinner() {
           }
         }
       `}</style>
-      <span className="tx-banner-spinner" aria-hidden="true" />
+      <span
+        className="tx-banner-spinner"
+        role="status"
+        aria-label="Loading..."
+      />
     </>
   );
 }
@@ -138,6 +142,15 @@ export default function TransactionStatusBanner({
   const cfg = STATUS_CONFIG[status];
   const isSpinning = status === "submitted" || status === "pending";
   const canDismiss = status === "confirmed" || status === "failed";
+
+  // Announce completion once the transaction settles. The spinner is only
+  // rendered while spinning, so it leaves the accessibility tree on completion.
+  const completionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (status === "confirmed" || status === "failed") {
+      completionRef.current?.focus();
+    }
+  }, [status]);
 
   const confirmedDate = confirmedAt
     ? new Date(confirmedAt).toLocaleTimeString(undefined, {
@@ -167,6 +180,8 @@ export default function TransactionStatusBanner({
 
       {/* ARIA live region for screen readers */}
       <div
+        ref={completionRef}
+        tabIndex={-1}
         role="status"
         aria-live={cfg.ariaLive}
         aria-atomic="true"
