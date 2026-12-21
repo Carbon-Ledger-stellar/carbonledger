@@ -1,0 +1,70 @@
+name: Architecture Diagram
+
+# Keeps docs/architecture.svg (embedded in README.md) in sync with its
+# source, architecture.mmd (#1702).
+#
+#  - pull_request: renders the diagram so a syntax error fails the PR, and
+#    uploads the SVG as an artifact for reviewers to preview.
+#  - push to main: re-renders and commits docs/architecture.svg if it changed.
+
+on:
+  pull_request:
+    paths:
+      - architecture.mmd
+      - .github/workflows/architecture-diagram.yml
+  push:
+    branches: [main]
+    paths:
+      - architecture.mmd
+      - .github/workflows/architecture-diagram.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-diagram-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: Render architecture.mmd
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Render SVG with mermaid-cli
+        run: |
+          echo '{"args":["--no-sandbox"]}' > /tmp/puppeteer.json
+          npx -y @mermaid-js/mermaid-cli@11.4.2 \
+            -p /tmp/puppeteer.json \
+            -i architecture.mmd \
+            -o docs/architecture.svg \
+            -b white
+
+      - name: Upload rendered diagram
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-diagram
+          path: docs/architecture.svg
+
+      - name: Commit regenerated diagram
+        if: github.event_name != 'pull_request'
+        run: |
+          if git diff --quiet -- docs/architecture.svg && \
+             git ls-files --error-unmatch docs/architecture.svg >/dev/null 2>&1; then
+            echo "docs/architecture.svg is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/architecture.svg
+          git commit -m "docs: regenerate architecture diagram from architecture.mmd [skip ci]"
+          git push

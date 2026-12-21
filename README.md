@@ -129,57 +129,23 @@ PROJECT DEVELOPER          CARBONLEDGER               CORPORATION
 
 ##  Architecture
 
-```mermaid
-flowchart TD
-    subgraph Frontend[Frontend — Next.js 14]
-        direction TB
-        NextJS["Next.js 14\nPublic Audit · Marketplace · Buy · Retire · Dashboard"]
-    end
+![CarbonLedger architecture: the Next.js frontend talks to the NestJS backend and, through the Freighter wallet, to the Soroban contracts on Stellar. The backend stores data in PostgreSQL (via PgBouncer) and Redis and pins documents to IPFS. Python oracle services feed prices, monitoring data and verifications from external sources into the carbon_oracle and carbon_registry contracts.](docs/architecture.svg)
 
-    subgraph Contracts[Blockchain — Soroban Contracts (Rust)]
-        direction TB
-        Registry[carbon_registry]
-        Credit[carbon_credit]
-        Marketplace[carbon_marketplace]
-        Oracle_C[carbon_oracle]
-    end
+**Legend**
 
-    subgraph Oracle[Oracle / Verification Bridge (Python)]
-        direction TB
-        VerifListener[verification_listener]
-        PriceOracle[price_oracle]
-        SatMonitor[satellite_monitor]
-    end
+| Colour / shape | Meaning |
+|----------------|---------|
+| Blue box | Frontend: Next.js app and the Freighter wallet |
+| Orange box | Backend service: NestJS API, BullMQ workers, event indexer |
+| Green cylinder | Data store: PostgreSQL (behind PgBouncer) and Redis |
+| Purple cylinder | Decentralized storage: IPFS, pinned through Pinata |
+| Red box | Soroban smart contract on the Stellar network |
+| Teal box | Oracle service (Python): verification listener, price oracle, satellite monitor |
+| Grey dashed box | External system: users, satellite imagery providers, price feeds |
+| Solid arrow (`A --> B`) | A sends a request to B or writes to it |
+| Dotted arrow (`A -.-> B`) | A reads from B or subscribes to its events |
 
-    subgraph OffChain[Off-chain Layer]
-        direction TB
-        PostgreSQL[(PostgreSQL)]
-        IPFS[(IPFS)]
-    end
-
-    ExternalServices[External Services\nSatellite · Price Feeds]
-
-    NextJS -->|"@stellar/stellar-sdk\n@stellar/freighter-api"| Contracts
-    Contracts -->|py-stellar-base| Oracle
-    Oracle -->|Database Driver| PostgreSQL
-    Oracle -->|HTTP / Webhooks| ExternalServices
-    NextJS -->|HTTP/HTTPS| OffChain
-    Registry & Credit & Marketplace & Oracle_C -.->|Ledger entries| OffChain
-
-    classDef frontend fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
-    classDef contracts fill:#ffebee,stroke:#c62828,stroke-width:2px
-    classDef oracle fill:#e0f2f1,stroke:#00695c,stroke-width:2px
-    classDef offchain fill:#e8f5e8,stroke:#2e7d32,stroke-width:2px
-    classDef external fill:#fafafa,stroke:#9e9e9e,stroke-width:2px
-
-    class NextJS frontend
-    class Registry,Credit,Marketplace,Oracle_C contracts
-    class VerifListener,PriceOracle,SatMonitor oracle
-    class PostgreSQL,IPFS offchain
-    class ExternalServices external
-```
-
-> The source for this diagram is [`architecture.mmd`](architecture.mmd). Key architectural decisions are documented in [docs/adr/](docs/adr/). See the [ADR index](docs/adr/README.md) for the full list.
+> The diagram source is [`architecture.mmd`](architecture.mmd). Edit that file only: the [Architecture Diagram workflow](.github/workflows/architecture-diagram.yml) re-renders [`docs/architecture.svg`](docs/architecture.svg) when it changes on `main`. Key architectural decisions are documented in [docs/adr/](docs/adr/). See the [ADR index](docs/adr/README.md) for the full list.
 
 ---
 
