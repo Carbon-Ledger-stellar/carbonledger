@@ -36,3 +36,31 @@ jobs:
         run: |
           git --no-pager diff --exit-code -- docs/openapi.json docs/api/openapi.yaml docs/api/openapi.json docs/api/carbonledger.postman_collection.json \
             || (echo "::error::Committed OpenAPI/Postman artifacts are out of date. Run 'python3 scripts/generate_openapi.py' in backend/ and commit the regenerated files." && exit 1)
+
+  openapi-decorator-drift:
+    name: Decorator-generated OpenAPI spec is up to date
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
+
+      - name: Export spec from controller decorators
+        working-directory: ./backend
+        run: npm run export:openapi
+
+      - name: Fail on drift
+        run: |
+          git --no-pager diff --exit-code -- openapi.yaml backend/docs/openapi.json \
+            || (echo "::error::Committed openapi.yaml / backend/docs/openapi.json are stale. Run 'npm run export:openapi' in backend/ and commit the regenerated spec." && exit 1)
