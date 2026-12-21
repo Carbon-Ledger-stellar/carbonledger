@@ -543,3 +543,150 @@ img.lazy {
 [data-theme="dark"] .pause-control-shell, [data-theme="dark"] .pause-history-timeline, [data-theme="dark"] .pause-contract-card, [data-theme="dark"] .pause-event-card, [data-theme="dark"] .pause-dialog { box-shadow: 0 8px 24px rgb(0 0 0 / 20%); }
 [data-theme="dark"] .pause-dialog__close:hover { background: rgb(255 255 255 / 8%); }
 @media (prefers-reduced-motion: reduce) { .pause-contract-card, .pause-event-card, .pause-action-button, .pause-primary-button { transition: none; } .pause-history-loading span { animation: none; } }
+
+/* ── Print stylesheet (issue #1768) ─────────────────────────────────────────
+   Hides chrome (navigation, sidebars, action buttons) and lays out
+   certificate and report pages for A4 / US-Letter printing. */
+@media print {
+  /* Page geometry: A4 portrait by default, Letter when the user picks it. */
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  @page letter {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  /* Print in ink-friendly colours regardless of the on-screen theme. */
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    max-width: none !important;
+    height: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* ── Chrome that must never be printed ─────────────────────────────── */
+  nav,
+  header nav,
+  .desktop-nav,
+  .hamburger-btn,
+  #mobile-drawer,
+  .skip-link,
+  .mobile-bottom-bar,
+  .pause-system-banner,
+  .refinement-mobile-trigger,
+  .refinement-desktop-panel,
+  .marketplace-layout > aside,
+  .cert-actions,
+  .no-print,
+  [data-print="hide"],
+  button,
+  [role="button"],
+  input[type="submit"],
+  input[type="button"],
+  select {
+    display: none !important;
+  }
+
+  /* Sidebars / filter rails collapse so the main column takes the page. */
+  .marketplace-layout {
+    display: block !important;
+    grid-template-columns: 1fr !important;
+  }
+
+  /* ── Report pages (ESG dashboard) ──────────────────────────────────── */
+  .esg-kpi-grid,
+  .esg-charts-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8mm !important;
+    break-inside: avoid;
+  }
+
+  .card,
+  .mobile-card,
+  .pause-control-shell,
+  .pause-history-timeline {
+    border: 1px solid #000 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Tables: drop the horizontal scroller and let rows break cleanly. */
+  .table-responsive {
+    overflow: visible !important;
+  }
+  .data-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    font-size: 10pt;
+  }
+  .data-table thead {
+    display: table-header-group;
+  }
+  .data-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .data-table th,
+  .data-table td {
+    border-bottom: 1px solid #000 !important;
+    padding: 4pt 6pt !important;
+  }
+
+  /* ── Certificate pages ─────────────────────────────────────────────── */
+  .cert-root {
+    display: block !important;
+  }
+  .cert-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 2px solid #000 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .cert-watermark {
+    opacity: 0.08 !important;
+  }
+
+  /* Links print as readable text, not blue underlined chrome. */
+  a,
+  a:visited {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+    word-break: break-all;
+  }
+
+  /* Avoid orphaned headings at the bottom of a page. */
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

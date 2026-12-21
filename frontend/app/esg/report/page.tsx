@@ -145,7 +145,7 @@ export default function EsgReportPage() {
   }, [defaultRange]);
 
   return (
-    <div style={{ maxWidth: "1400px", margin: "0 auto", padding: "2.5rem 2rem" }}>
+    <div className="esg-report-page" style={{ maxWidth: "1400px", margin: "0 auto", padding: "2.5rem 2rem" }}>
       {/* Header */}
       <div style={{ marginBottom: "2rem" }}>
         <div
@@ -180,6 +180,7 @@ export default function EsgReportPage() {
 
       {/* Date Range Filter */}
       <div
+        className="no-print"
         style={{
           background: colors.surface,
           border: `1px solid ${colors.neutral[200]}`,
