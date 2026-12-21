@@ -6,7 +6,13 @@ import { useTranslations } from "next-intl";
 import { useListing, purchaseCredits, useMarketplacePauseState } from "../../lib/api";
 import { useBuyButton } from "../../lib/useBuyButton";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import { formatTonnes, calculateCreditCost, formatUSDC } from "../../lib/carbon-utils";
+import {
+  formatTonnes,
+  calculateCreditCost,
+  formatUSDC,
+  formatAmountInput,
+  parseAmountInput,
+} from "../../lib/carbon-utils";
 import { useLocaleFormatters } from "../../lib/i18n/format";
 import { getContractErrorMessage, getActionablePurchaseError } from "../../lib/wallet-errors";
 import { colors } from "../../styles/design-system";
@@ -33,6 +39,9 @@ function BuyPageContent() {
 
   const { data: listing } = useListing(listingId);
   const [amount, setAmount] = useState(1);
+  // #1745 — raw text while the amount input is focused; formatted on blur.
+  const [amountInput, setAmountInput] = useState("1");
+  const [amountFocused, setAmountFocused] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [txStatus, setTxStatus] = useState(null as TxStatus | null);
   const [txHash, setTxHash] = useState<string | null>(null);
@@ -329,37 +338,67 @@ function BuyPageContent() {
                   >
                     {t("amountLabel")}
                   </label>
-                  <input
-                    id="buy-amount"
-                    type="number"
-                    inputMode="decimal"
-                    min={0.01}
-                    max={listing.amountAvailable}
-                    step={0.01}
-                    value={amount}
-                    onChange={(e) => {
-                      const v = parseFloat(
-                        parseFloat(e.target.value).toFixed(2),
-                      );
-                      setAmount(
-                        Math.max(
-                          0.01,
-                          Math.min(listing.amountAvailable, v || 0.01),
-                        ),
-                      );
-                    }}
+                  <div
                     style={{
-                      width: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
                       border: `1px solid ${colors.neutral[300]}`,
                       borderRadius: "0.5rem",
-                      padding: "0.75rem 1rem",
-                      fontSize: "1.25rem",
-                      fontWeight: 700,
-                      color: colors.neutral[900],
-                      boxSizing: "border-box",
+                      padding: "0 1rem",
                       minHeight: "48px",
+                      boxSizing: "border-box",
                     }}
-                  />
+                  >
+                    <input
+                      id="buy-amount"
+                      type="text"
+                      inputMode="decimal"
+                      value={amountFocused ? amountInput : formatAmountInput(amount)}
+                      onFocus={() => {
+                        setAmountFocused(true);
+                        setAmountInput(String(amount));
+                      }}
+                      onChange={(e) => {
+                        setAmountInput(e.target.value);
+                        const v = parseAmountInput(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setAmount(
+                            Math.max(
+                              0.01,
+                              Math.min(listing.amountAvailable, v),
+                            ),
+                          );
+                        }
+                      }}
+                      onBlur={() => {
+                        setAmountFocused(false);
+                        setAmountInput(String(amount));
+                      }}
+                      style={{
+                        flex: 1,
+                        border: "none",
+                        outline: "none",
+                        padding: "0.75rem 0",
+                        fontSize: "1.25rem",
+                        fontWeight: 700,
+                        color: colors.neutral[900],
+                        background: "transparent",
+                        minWidth: 0,
+                      }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        fontSize: "0.875rem",
+                        fontWeight: 600,
+                        color: colors.neutral[500],
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      tCO₂e
+                    </span>
+                  </div>
                   {/* #1596 — live total updates on every keystroke, units explicit */}
                   <div
                     style={{
