@@ -29,6 +29,8 @@
 
 ## 1. Authentication
 
+> **Server-to-server read access?** Third-party integrations that only read project, credit-batch or certificate data can use an API key instead of a wallet JWT. See the [API Key Authentication guide](API_KEY_AUTHENTICATION.md).
+
 CarbonLedger uses **JWT Bearer tokens** issued after a [Stellar keypair](https://developers.stellar.org/docs/glossary/key-pair/) challenge-response handshake.  No password is involved — you prove ownership of a Stellar keypair by signing a server-issued nonce.
 
 ### 1.1 Auth Flow (3 steps)

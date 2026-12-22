@@ -26,6 +26,8 @@ X-Api-Key: <api-key>
 
 API keys are rate-limited to 1,000 requests per day. Never put JWTs or API keys in URLs, source control, or client-side logs.
 
+For creating, rotating and revoking API keys, the exact header format and per-tier rate limits, see the [API Key Authentication guide](API_KEY_AUTHENTICATION.md).
+
 ## Pagination
 
 List endpoints use cursor pagination where supported:
@@ -45,6 +47,8 @@ GET /api/v1/v1/projects?limit=20&cursor=eyJvZmZzZXQiOjIwfQ
 ```
 
 When `hasMore` is `false`, omit `nextCursor` or return `null`. Treat cursors as opaque strings and pass them unchanged to the next request.
+
+GraphQL list queries use the same cursor contract. For a step-by-step guide with JavaScript and Python examples, and a mapping from Relay's `first`/`after`/`pageInfo`, see [GraphQL API: Pagination](GRAPHQL_API.md#pagination).
 
 ## Error envelope
 

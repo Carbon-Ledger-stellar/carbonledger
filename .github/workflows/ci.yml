@@ -68,6 +68,23 @@ jobs:
       - name: Build
         run: npm run build
 
+  env-docs:
+    name: Env var docs in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test env reference generator
+        run: python3 -m unittest scripts/test_generate_env_reference.py -v
+
+      - name: Check QUICK_REFERENCE.md env table matches .env.example
+        run: python3 scripts/generate_env_reference.py --check
+
   contracts-debug:
     name: Contracts (Debug Fast Check)
     runs-on: ubuntu-latest
