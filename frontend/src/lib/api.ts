@@ -53,7 +53,9 @@ async function parseErrorMessage(response: Response): Promise<string> {
   } catch {
     // ignore non-JSON bodies
   }
-  return response.statusText || `Request failed with status ${response.status}`;
+  // Never surface raw HTTP status text (e.g. "500 Internal Server Error") to
+  // users — the status code is logged server-side instead.
+  return 'Something went wrong. Please try again.';
 }
 
 export async function apiFetch<T = unknown>(
@@ -88,6 +90,12 @@ export async function apiFetch<T = unknown>(
 
     if (!response.ok) {
       const message = await parseErrorMessage(response);
+      // Log the technical status code server-side; users only see plain language.
+      console.error('[apiFetch] request failed', {
+        status: response.status,
+        statusText: response.statusText,
+        url: input,
+      });
       throw createApiError(message, response.status);
     }
 
