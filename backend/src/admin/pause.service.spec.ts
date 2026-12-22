@@ -6,9 +6,14 @@
  * spans for the contract call, the DB update and the event emit.
  */
 import { Test, TestingModule } from '@nestjs/testing';
-import { SpanStatusCode, trace } from '@opentelemetry/api';
-import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { SpanStatusCode, context, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+  type ReadableSpan,
+} from '@opentelemetry/sdk-trace';
 import { PauseService } from './pause.service';
 import { PrismaService } from '../prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -16,7 +21,8 @@ import { WebhookService } from '../webhook/webhook.service';
 
 describe('PauseService - tracing (#1307)', () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
+  const contextManager = new AsyncLocalStorageContextManager();
 
   let service: PauseService;
 
@@ -33,12 +39,16 @@ describe('PauseService - tracing (#1307)', () => {
   const CONTRACT_ID = 'CCREDIT';
 
   beforeAll(() => {
-    provider.register();
+    // OTel JS 3.x: providers no longer self-register; install the global
+    // context manager (needed for parent/child spans) and provider explicitly.
+    context.setGlobalContextManager(contextManager.enable());
+    trace.setGlobalTracerProvider(provider);
   });
 
   afterAll(async () => {
     await provider.shutdown();
     trace.disable();
+    context.disable();
   });
 
   beforeEach(async () => {

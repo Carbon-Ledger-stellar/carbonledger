@@ -1,10 +1,28 @@
-name: Backend Integration Tests
+name: Backend Unit Tests
+
+# Fast feedback loop for backend changes (#1790).
+#
+# This workflow runs ONLY the unit test suite (`src/**/*.spec.ts`). Unit tests
+# mock Prisma and Redis (see backend/src/jest.setup.ts), so no service
+# containers are started: no PostgreSQL, no Redis.
+#
+# The integration suite (`test/**/*.e2e-spec.ts`) runs separately, in parallel,
+# in backend-integration.yml with real PostgreSQL and Redis services. The two
+# workflows report as distinct PR status checks:
+#   - "Backend Unit Tests / unit-tests"
+#   - "Backend Integration Tests / integration-tests"
 
 on:
   push:
     branches: [main, develop, feature/**]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-tests.yml'
   pull_request:
     branches: [main, develop]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-tests.yml'
   workflow_call:
     inputs:
       node-version:
@@ -13,53 +31,49 @@ on:
         type: string
         default: '20'
 
+permissions:
+  contents: read
+
 concurrency:
-  group: backend-tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: backend-unit-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  unit-tests:
+    name: unit-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write   # dorny/test-reporter
+    # Intentionally no `services:` block — unit tests must not need a database.
 
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: testuser
-          POSTGRES_PASSWORD: testpass
-          POSTGRES_DB: carbonledger_test
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+    env:
+      NODE_ENV: test
+      JWT_SECRET: test-secret-for-ci
+      # Only used by `prisma generate` / config loading; nothing connects to it.
+      DATABASE_URL: postgresql://unused:unused@localhost:5432/unused?schema=public
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: ${{ inputs.node-version }}
+          node-version: ${{ inputs.node-version || '20' }}
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
         working-directory: ./backend
-        run: npm ci
+        run: |
+          npm ci
+          npm install --no-save jest-junit
 
       - name: Lint (no-console, #1689)
         working-directory: ./backend
         run: npm run lint
-
-      - name: Setup test environment
-        working-directory: ./backend
-        run: |
-          cp .env.test .env
-          echo "DATABASE_URL=postgresql://testuser:testpass@localhost:5433/carbonledger_test?schema=public" >> .env
 
       - name: Check acceptance-criteria traceability matrix
         run: node scripts/generate-traceability-matrix.js --check
@@ -68,33 +82,31 @@ jobs:
         working-directory: ./backend
         run: npm run migrate:lint
 
-      - name: Check Prisma migration drift
-        working-directory: ./backend
-        run: npm run migrate:drift
-        env:
-          SHADOW_DATABASE_URL: postgresql://testuser:testpass@localhost:5433/carbonledger_shadow?schema=public
-
-      - name: Run Prisma migrations
-        working-directory: ./backend
-        run: npx prisma migrate deploy
-        env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5433/carbonledger_test?schema=public
-
       - name: Generate Prisma Client
         working-directory: ./backend
         run: npx prisma generate
 
-      - name: Run integration tests
+      - name: Run unit tests
         working-directory: ./backend
-        run: npx jest --config ./test/jest-e2e.json --runInBand
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5433/carbonledger_test?schema=public
-          JWT_SECRET: test-secret-for-ci
-          NODE_ENV: test
+          JEST_JUNIT_OUTPUT_NAME: junit-unit.xml
+        run: npx jest --ci --coverage --reporters=default --reporters=jest-junit
 
-      - name: Upload test results
+      - name: Annotate unit test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         with:
-          name: test-results
-          path: backend/coverage/
+          name: "Backend Unit Tests"
+          path: backend/junit-unit.xml
+          reporter: jest-junit
+          fail-on-error: false
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unit-test-results
+          path: |
+            backend/junit-unit.xml
+            backend/coverage/
+          retention-days: 14

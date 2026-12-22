@@ -5,20 +5,23 @@ on:
     - cron: '0 4 * * 0'
   workflow_dispatch:
 
-permissions:
-  packages: write
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
 
 jobs:
   cleanup:
     name: Retain recent ${{ matrix.image }} versions
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
     strategy:
       fail-fast: false
       matrix:
         image: [backend, frontend, contracts]
     steps:
       - name: Delete old image versions
-        uses: actions/delete-package-versions@v5
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with:
           package-name: ${{ github.repository }}/${{ matrix.image }}
           package-type: container
