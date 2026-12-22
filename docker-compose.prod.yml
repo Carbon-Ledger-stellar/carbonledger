@@ -28,6 +28,8 @@ services:
 
   backend:
     image: ${BACKEND_IMAGE:?BACKEND_IMAGE must be set to an immutable digest or semver tag}
+    # Keep the container grace period above the backend drain window (30 s)
+    stop_grace_period: 35s
     environment:
       DATABASE_URL: postgresql://carbonledger:${DB_PASSWORD}@postgres:5432/carbonledger
       REDIS_URL: redis://redis:6379

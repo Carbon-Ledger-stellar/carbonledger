@@ -218,6 +218,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Must exceed the backend's SIGTERM drain window (30 s, SHUTDOWN_DRAIN_TIMEOUT_MS)
+    stop_grace_period: 35s
     <<: *resources-backend
     depends_on:
       pgbouncer:

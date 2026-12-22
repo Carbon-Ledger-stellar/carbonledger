@@ -16,6 +16,10 @@ import { LoggerService } from './logger/logger.service';
 import { DdosProtectionMiddleware } from './security/ddos-protection.middleware';
 import { RequestLoggingMiddleware } from './security/request-logging.middleware';
 import { createCorsConfig } from './common/cors.config';
+import {
+  createGracefulShutdownController,
+  takeOverShutdownSignals,
+} from './common/graceful-shutdown';
 
 /**
  * Configures and serves the interactive Swagger UI and consolidated OpenAPI
@@ -173,6 +177,17 @@ async function bootstrap() {
     next();
   });
 
+  // Graceful shutdown (issue #1695): count in-flight requests so SIGTERM can
+  // drain them before the database is disconnected.
+  const shutdown = createGracefulShutdownController(app);
+  app.use(shutdown.middleware);
+
+  // Enable Nest lifecycle hooks (beforeApplicationShutdown / shutdown) so that
+  // Prisma, Redis and BullMQ teardown runs on app.close(). The default signal
+  // listeners Nest installs here are replaced below: they close the database
+  // before in-flight requests have finished.
+  app.enableShutdownHooks();
+
   // ── Security headers (#1077) ───────────────────────────────────────────────
   // Applied to every response to harden the API against common attacks.
   // The frontend (Next.js) applies its own CSP; these headers protect the API.
@@ -218,8 +233,19 @@ async function bootstrap() {
     res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
-  // Readiness — DB, Redis and Stellar connectivity must be reachable
+  // Readiness — DB, Redis and Stellar connectivity must be reachable.
+  // While draining (post-SIGTERM) this reports 503 so the load balancer /
+  // kubelet stops routing new requests to this pod.
   httpAdapter.get('/health/ready', async (_req: any, res: any) => {
+    if (shutdown.isShuttingDown()) {
+      res.status(503).json({
+        status: 'shutting_down',
+        checks: {},
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
     const checks: Record<string, string> = {};
     let healthy = true;
 
@@ -291,6 +317,11 @@ async function bootstrap() {
   });
 
   await app.listen(process.env.PORT ?? 3001);
+
+  // SIGTERM/SIGINT: drain in-flight HTTP requests (up to 30 s), then close
+  // the app, which disconnects Prisma/Redis and stops BullMQ workers.
+  // Kubernetes terminationGracePeriodSeconds must exceed this window (35 s).
+  takeOverShutdownSignals((signal) => shutdown.shutdownGracefully(signal));
 }
 
 const processLogger = new Logger('Process');

@@ -39,6 +39,8 @@ services:
   # ── Staging Backend (separate contract addresses) ────────────────────────────
   backend:
     image: ${BACKEND_IMAGE:-ghcr.io/dev-fatima-24/carbonledger/backend:staging-latest}
+    # Keep the container grace period above the backend drain window (30 s)
+    stop_grace_period: 35s
     environment:
       DATABASE_URL:                    postgresql://carbonledger_staging:${POSTGRES_PASSWORD}@postgres:5432/carbonledger_staging
       JWT_SECRET:                      ${JWT_SECRET}

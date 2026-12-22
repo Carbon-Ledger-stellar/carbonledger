@@ -11,6 +11,18 @@ The Carbon Ledger project uses GitHub Actions for continuous deployment.
 | Staging | staging.carbonledger.com | Pre-production testing |
 | Production | carbonledger.com | Live production |
 
+## Graceful Termination
+
+Pods and containers stop without dropping requests:
+
+1. SIGTERM arrives (pod deletion, rolling update, `docker stop`).
+2. The backend immediately reports `503` on `/health/ready`, so load balancers and Kubernetes endpoints stop routing new traffic to it.
+3. It stops accepting new connections and waits for in-flight requests to complete — up to `SHUTDOWN_DRAIN_TIMEOUT_MS` (default 30 s). Keep-alive sockets are closed so idle ones do not block the drain.
+4. Nest lifecycle teardown then runs: Prisma disconnects, Redis quits, BullMQ workers close, and the HTTP server shuts down.
+5. The process exits before the container grace period ends: `terminationGracePeriodSeconds: 35` in Kubernetes (`infra/kubernetes/backend-deployment.yaml`) and `stop_grace_period: 35s` in docker-compose.
+
+If requests are still running when the drain window expires, their sockets are force-closed so shutdown still finishes within the grace period.
+
 ## Deployment Process
 
 1. **Push to main** → Triggers workflow
