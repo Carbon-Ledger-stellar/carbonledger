@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { TransactionStreamStatus } from "../hooks/useHorizonTransactionStream";
 import { colors } from "../styles/design-system";
+import { StatusIcon } from "./StatusIcon";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -26,10 +27,12 @@ const HORIZON_EXPLORER_BASE =
   process.env.NEXT_PUBLIC_HORIZON_EXPLORER_URL ??
   "https://stellar.expert/explorer/testnet/tx";
 
+type StatusIconKind = "info" | "success" | "error" | "warning";
+
 const STATUS_CONFIG: Record<
   TransactionStreamStatus,
   {
-    icon: string;
+    icon: StatusIconKind | null;
     label: string;
     detail: string;
     bg: string;
@@ -39,7 +42,7 @@ const STATUS_CONFIG: Record<
   }
 > = {
   idle: {
-    icon: "",
+    icon: null,
     label: "",
     detail: "",
     bg: "transparent",
@@ -48,7 +51,7 @@ const STATUS_CONFIG: Record<
     ariaLive: "off",
   },
   submitted: {
-    icon: "⏳",
+    icon: "info",
     label: "Transaction Submitted",
     detail: "Your transaction is in the queue. Awaiting confirmation…",
     bg: colors.primary[50],
@@ -57,7 +60,7 @@ const STATUS_CONFIG: Record<
     ariaLive: "polite",
   },
   pending: {
-    icon: "🔄",
+    icon: "info",
     label: "Transaction Pending",
     detail: "Processing on the Stellar network…",
     bg: "#fffbeb",
@@ -66,7 +69,7 @@ const STATUS_CONFIG: Record<
     ariaLive: "polite",
   },
   confirmed: {
-    icon: "✅",
+    icon: "success",
     label: "Transaction Confirmed",
     detail: "Your credits have been transferred. Portfolio updated.",
     bg: "#f0fdf4",
@@ -75,7 +78,7 @@ const STATUS_CONFIG: Record<
     ariaLive: "assertive",
   },
   failed: {
-    icon: "❌",
+    icon: "error",
     label: "Transaction Failed",
     detail: "The transaction was rejected. Your portfolio has been restored.",
     bg: "#fef2f2",
@@ -208,7 +211,11 @@ export default function TransactionStatusBanner({
             }}
             aria-hidden="true"
           >
-            {isSpinning ? <Spinner /> : cfg.icon}
+            {isSpinning ? (
+              <Spinner />
+            ) : cfg.icon ? (
+              <StatusIcon kind={cfg.icon} size={16} />
+            ) : null}
           </div>
 
           {/* Text */}
@@ -395,8 +402,18 @@ export function TransactionStepProgress({ status }: StepProgressProps) {
                         : colors.neutral[200]
                     }`,
                     flexShrink: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "#ffffff",
                   }}
-                />
+                >
+                  {isFailed && isCurrent ? (
+                    <StatusIcon kind="error" size={10} />
+                  ) : isCompleted ? (
+                    <StatusIcon kind="success" size={10} />
+                  ) : null}
+                </div>
                 <span
                   style={{
                     fontSize: "0.65rem",

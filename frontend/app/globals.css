@@ -3,6 +3,51 @@
 @import 'leaflet/dist/leaflet.css';
 @import '../styles/theme.css';
 
+/* ── Critical above-the-fold styles (issue #1774) ──────────────────────────
+   These rules are inlined in <head> by the server so the initial paint
+   already has the correct theme, typography and layout shell. This prevents
+   the flash of unstyled content (FOUC) and layout shift that occurred while
+   client-side CSS-in-JS styles were still hydrating. Keep this block small
+   and dependency-free (no @import, no external fonts). */
+
+:root {
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #6b7280;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --color-surface: #ffffff;
+  --color-neutral-50: #f9fafb;
+  --color-neutral-100: #f3f4f6;
+  --color-neutral-200: #e5e7eb;
+  --color-neutral-300: #d1d5db;
+  --color-primary-50: #eff6ff;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --text-primary: #f9fafb;
+  --text-secondary: #d1d5db;
+  --text-tertiary: #9ca3af;
+  --bg-primary: #0f172a;
+  --bg-secondary: #1e293b;
+  --color-surface: #1e293b;
+  --color-neutral-50: #1e293b;
+  --color-neutral-100: #334155;
+  --color-neutral-200: #475569;
+  --color-neutral-300: #64748b;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 /* Base mobile styles */
 * {
   box-sizing: border-box;
@@ -18,11 +63,34 @@ html, body {
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
   line-height: 1.6;
   color: var(--text-primary);
   background-color: var(--bg-primary);
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
+/* Reserve layout space for the app shell so content does not jump when
+   client-side styles hydrate. */
+#__next,
+main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/* End critical above-the-fold styles (issue #1774) */
 
 /* Shimmer animation for loading skeletons */
 @keyframes shimmer {

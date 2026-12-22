@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Breadcrumb from "../../../components/Breadcrumb";
 import RetirementCertificateClient from "../../../components/RetirementCertificateClient";
 import type { RetirementRecord } from "../../../lib/api";
 
@@ -79,6 +80,13 @@ export default async function RetirementCertificatePage(
           }}
         />
       )}
+      <Breadcrumb
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Retire", href: "/retire" },
+          { label: "Certificate" },
+        ]}
+      />
       <RetirementCertificateClient id={id} />
     </>
   );

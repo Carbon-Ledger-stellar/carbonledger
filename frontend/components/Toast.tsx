@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { colors } from "../styles/design-system";
+import StatusIcon from "./StatusIcon";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -18,11 +19,11 @@ interface Props {
   onDismiss: (id: string) => void;
 }
 
-const toastConfig: Record<ToastType, { bg: string; border: string; icon: string; titleColor: string; progressColor: string; live: "assertive" | "polite" }> = {
-  success: { bg: colors.verified.bg,   border: colors.verified.border,   icon: "✅", titleColor: colors.verified.text, progressColor: "#16a34a", live: "polite" },
-  error:   { bg: "#fee2e2",            border: "#fca5a5",                 icon: "❌", titleColor: "#991b1b",            progressColor: "#dc2626", live: "assertive" },
-  warning: { bg: colors.pending.bg,    border: colors.pending.border,     icon: "⚠️", titleColor: colors.pending.text,  progressColor: "#d97706", live: "assertive" },
-  info:    { bg: "#eff6ff",            border: "#93c5fd",                 icon: "ℹ️", titleColor: "#1d4ed8",            progressColor: "#2563eb", live: "polite" },
+const toastConfig: Record<ToastType, { bg: string; border: string; iconType: ToastType; titleColor: string; progressColor: string; live: "assertive" | "polite" }> = {
+  success: { bg: colors.verified.bg,   border: colors.verified.border,   iconType: "success", titleColor: colors.verified.text, progressColor: "#16a34a", live: "polite" },
+  error:   { bg: "#fee2e2",            border: "#fca5a5",                 iconType: "error",   titleColor: "#991b1b",            progressColor: "#dc2626", live: "assertive" },
+  warning: { bg: colors.pending.bg,    border: colors.pending.border,     iconType: "warning", titleColor: colors.pending.text,  progressColor: "#d97706", live: "assertive" },
+  info:    { bg: "#eff6ff",            border: "#93c5fd",                 iconType: "info",    titleColor: "#1d4ed8",            progressColor: "#2563eb", live: "polite" },
 };
 
 // WCAG 2.2.1: auto-dismiss must leave enough time to read the message.
@@ -107,7 +108,9 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
           alignItems: "flex-start",
         }}
       >
-        <span aria-hidden="true" style={{ fontSize: "1rem", flexShrink: 0 }}>{cfg.icon}</span>
+        <span aria-hidden="true" style={{ flexShrink: 0, display: "inline-flex" }}>
+          <StatusIcon type={cfg.iconType} size={18} />
+        </span>
         <div style={{ flex: 1 }}>
           <p style={{ fontWeight: 700, fontSize: "0.875rem", color: cfg.titleColor, margin: 0 }}>
             {toast.title}

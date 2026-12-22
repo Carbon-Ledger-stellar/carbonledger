@@ -13,6 +13,7 @@ import ProvenanceTrail from "../../../components/ProvenanceTrail";
 import LoadingSkeleton from "../../../components/LoadingSkeleton";
 import { useWallet } from "../../../lib/wallet/WalletContext";
 import { usePostLoginRedirect } from "../../../hooks/usePostLoginRedirect";
+import Breadcrumb from "../../../components/Breadcrumb";
 
 export default function ProjectDetailPage({ params }: { params: { id: string } }) {
   const { data: project, isLoading } = useProject(params.id);
@@ -256,9 +257,13 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     <div style={{ maxWidth: "1000px", margin: "0 auto", padding: isNarrow ? "1.5rem 1rem" : "2.5rem 2rem", overflowX: "hidden", boxSizing: "border-box" }}>
       {/* Header */}
       <div style={{ marginBottom: "2rem" }}>
-        <a href="/projects" style={{ fontSize: "0.875rem", color: colors.primary[600], textDecoration: "none" }}>
-          ← All Projects
-        </a>
+        <Breadcrumb
+          items={[
+            { label: "Home", href: "/" },
+            { label: "Projects", href: "/projects" },
+            { label: project.name },
+          ]}
+        />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "1rem" }}>
             <div>
               <h1 style={{ fontSize: "2rem", fontWeight: 800, color: colors.neutral[900], margin: "0 0 0.5rem" }}>

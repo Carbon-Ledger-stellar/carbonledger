@@ -11,6 +11,7 @@ import TransactionStatus, { TxStatus } from "./TransactionStatus";
 import TransactionPreview from "./TransactionPreview";
 import { PreviewState } from "../lib/transaction-preview-types";
 import Toast, { useToast } from "./Toast";
+import StatusIcon from "./StatusIcon";
 import {
   useTransactionPoller,
   TRANSACTION_MAX_POLLS,
@@ -275,6 +276,10 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
     effects: [],
   });
   const [confirming, setConfirming] = useState(false);
+
+  // ── Payment form state (preserved when navigating back to edit the cart) ──
+  const [paymentNote, setPaymentNote] = useState("");
+  const [orderSummaryExpanded, setOrderSummaryExpanded] = useState(true);
 
   const listingMap = useMemo(() => {
     const map = new Map<string, MarketListing>();
@@ -678,8 +683,19 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
                   </div>
                 </div>
                 {amountErrors[listing.listingId] && (
-                  <p style={{ fontSize: "0.75rem", color: colors.suspended.text, margin: "0.4rem 0 0" }}>
-                    {amountErrors[listing.listingId]}
+                  <p
+                    role="alert"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.35rem",
+                      fontSize: "0.75rem",
+                      color: colors.suspended.text,
+                      margin: "0.4rem 0 0",
+                    }}
+                  >
+                    <StatusIcon status="error" size={14} />
+                    <span>{amountErrors[listing.listingId]}</span>
                   </p>
                 )}
               </div>
@@ -909,7 +925,7 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
         </div>
       )}
 
-      {/* Summary */}
+      {/* Order Summary — persistent/expandable on the payment step */}
       <div
         style={{
           background: colors.primary[50],
@@ -919,13 +935,118 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
           marginBottom: "1.5rem",
         }}
       >
-        <p style={{ fontSize: "1rem", fontWeight: 700, marginBottom: "0.5rem" }}>
-          {t("purchaseSummary")}
-        </p>
-        <p style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>
-          {items.length} {t("projects")} · {formatTonnes(metrics.totalTonnes)} · $
-          {formatStroops(metrics.costBreakdown.total)} USDC
-        </p>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.75rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setOrderSummaryExpanded((v) => !v)}
+            aria-expanded={orderSummaryExpanded}
+            aria-controls="bpw-order-summary"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              fontSize: "1rem",
+              fontWeight: 700,
+              color: colors.neutral[900],
+            }}
+          >
+            <span aria-hidden="true">{orderSummaryExpanded ? "▾" : "▸"}</span>
+            {t("purchaseSummary")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep("selection")}
+            disabled={!!busy}
+            style={{
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              fontSize: "0.875rem",
+              fontWeight: 600,
+              color: busy ? colors.neutral[400] : colors.primary[700],
+              textDecoration: "underline",
+              cursor: busy ? "not-allowed" : "pointer",
+            }}
+          >
+            {t("edit")}
+          </button>
+        </div>
+
+        {orderSummaryExpanded && (
+          <div id="bpw-order-summary" style={{ marginTop: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+              <span style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>
+                {items.length} {t("projects")} · {formatTonnes(metrics.totalTonnes)}
+              </span>
+              <span style={{ fontSize: "0.875rem", fontWeight: 600, color: colors.neutral[800] }}>
+                {items.length} {t("items")}
+              </span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+              <span style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>{t("subtotal")}</span>
+              <span style={{ fontWeight: 600 }}>${formatStroops(metrics.costBreakdown.subtotal)}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+              <span style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>{t("protocolFee")}</span>
+              <span style={{ fontWeight: 600 }}>${formatStroops(metrics.costBreakdown.protocolFee)}</span>
+            </div>
+            <div
+              style={{
+                borderTop: `1px solid ${colors.primary[200]}`,
+                paddingTop: "0.5rem",
+                display: "flex",
+                justifyContent: "space-between",
+              }}
+            >
+              <span style={{ fontSize: "1rem", fontWeight: 700 }}>{t("total")}</span>
+              <span style={{ fontSize: "1.25rem", fontWeight: 800, color: colors.primary[700] }}>
+                ${formatStroops(metrics.costBreakdown.total)} USDC
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Payment note — kept in state so navigating back to edit the cart preserves it */}
+      <div style={{ marginBottom: "1.5rem" }}>
+        <label
+          htmlFor="bpw-payment-note"
+          style={{
+            display: "block",
+            fontSize: "0.875rem",
+            fontWeight: 600,
+            color: colors.neutral[700],
+            marginBottom: "0.5rem",
+          }}
+        >
+          {t("paymentNote")}
+        </label>
+        <textarea
+          id="bpw-payment-note"
+          value={paymentNote}
+          onChange={(e) => setPaymentNote(e.target.value)}
+          rows={2}
+          style={{
+            width: "100%",
+            border: `1px solid ${colors.neutral[300]}`,
+            borderRadius: "0.5rem",
+            padding: "0.75rem",
+            fontSize: "0.875rem",
+            resize: "vertical",
+          }}
+        />
       </div>
 
       {/* CTA */}
@@ -934,6 +1055,9 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
           onClick={() => setStep("preview")}
           disabled={!!busy}
           style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.4rem",
             background: "transparent",
             color: colors.neutral[600],
             border: `1px solid ${colors.neutral[300]}`,
@@ -944,6 +1068,7 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
             cursor: busy ? "not-allowed" : "pointer",
           }}
         >
+          <StatusIcon status="info" size={14} />
           ← {t("back")}
         </button>
 
@@ -968,6 +1093,9 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
             onClick={handlePurchase}
             disabled={!!busy || txStatus === "confirmed"}
             style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
               background: busy || txStatus === "confirmed" ? colors.neutral[300] : colors.primary[600],
               color: "#fff",
               border: "none",
@@ -978,11 +1106,19 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
               cursor: busy || txStatus === "confirmed" ? "not-allowed" : "pointer",
             }}
           >
-            {txStatus === "confirmed"
-              ? t("purchaseComplete")
-              : busy
-              ? t("processing")
-              : t("executePurchase")}
+            {txStatus === "confirmed" ? (
+              <>
+                <StatusIcon status="success" size={14} />
+                {t("purchaseComplete")}
+              </>
+            ) : busy ? (
+              <>
+                <StatusIcon status="info" size={14} />
+                {t("processing")}
+              </>
+            ) : (
+              t("executePurchase")
+            )}
           </button>
         )}
       </div>
