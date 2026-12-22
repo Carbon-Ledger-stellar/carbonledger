@@ -4,10 +4,11 @@ import { useMemo, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useProjects } from "../../lib/api";
 import { formatTonnes } from "../../lib/carbon-utils";
-import { colors, statusBadge } from "../../styles/design-system";
+import { colors, statusBadge, statusGlyph } from "../../styles/design-system";
 import LoadingSkeleton from "../../components/LoadingSkeleton";
 import LazyImage from "../../components/LazyImage";
 import ProjectFilter from "../../components/ProjectFilter";
+import { EmptyState } from "../../components/EmptyState";
 import { projectTypeIconUrl } from "../../lib/project-type-icons";
 
 
@@ -110,14 +111,13 @@ export default function ProjectsPage() {
           {Array.from({ length: 6 }).map((_, i) => <LoadingSkeleton key={i} variant="ProjectCard" />)}
         </div>
       ) : visibleProjects.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "4rem 1rem", background: colors.surfaceAlt, borderRadius: "1rem" }}>
-          <p style={{ color: colors.neutral[900], fontWeight: 700, fontSize: "1.125rem", margin: "0 0 0.5rem" }}>
-            No projects match your search
-          </p>
-          <p style={{ color: colors.neutral[500], fontSize: "0.875rem", margin: 0 }}>
-            Try a different project name, country, or methodology.
-          </p>
-        </div>
+        <EmptyState
+          illustration="search"
+          title="No projects match your search"
+          description="Try a different project name, country, or methodology, or browse the marketplace to find credits."
+          actionLabel="Browse the marketplace"
+          actionHref="/marketplace"
+        />
       ) : (
         <div className="projects-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))", gap: "1.5rem" }}>
           {visibleProjects.map(p => {
@@ -138,10 +138,12 @@ export default function ProjectsPage() {
                       {p.country} · {p.vintageYear}
                     </span>
                     <span style={{
+                      display: "inline-flex", alignItems: "center", gap: "0.3rem",
                       background: badge.bg, color: badge.text, border: `1px solid ${badge.border}`,
                       borderRadius: "9999px", padding: "0.15rem 0.5rem", fontSize: "0.7rem", fontWeight: 600,
                       whiteSpace: "nowrap",
                     }}>
+                      <span aria-hidden="true">{statusGlyph(p.status)}</span>
                       {p.status}
                     </span>
                   </div>

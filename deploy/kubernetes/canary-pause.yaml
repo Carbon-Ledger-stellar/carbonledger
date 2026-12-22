@@ -57,10 +57,23 @@ spec:
         prometheus.io/port:   "3001"
         prometheus.io/path:   "/metrics"
     spec:
+      # Pod-level hardening (#1808): refuse to start if the image would run as root
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: backend
         # Image tag is replaced by the CI/CD pipeline with the new version SHA.
         image: ghcr.io/carbon-ledger-stellar/carbonledger/backend:canary
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop: ["ALL"]
         ports:
         - containerPort: 3001
           name: http

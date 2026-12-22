@@ -8,7 +8,7 @@ import {
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
-import { Resource } from '@opentelemetry/resources';
+import { resourceFromAttributes } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
@@ -17,7 +17,7 @@ import {
   SamplingResult,
   ParentBasedSampler,
   TraceIdRatioBasedSampler,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 
 export const TRACE_CONTEXT_FIELD = '__traceContext';
 
@@ -44,7 +44,7 @@ export class FilteredRatioSampler implements Sampler {
     if (typeof target === 'string' && this.ignoredPaths.some((path) => target.includes(path))) {
       return { decision: SamplingDecision.NOT_RECORD };
     }
-    return this.ratioSampler.shouldSample(context, traceId, spanName, spanKind, attributes, links);
+    return this.ratioSampler.shouldSample(context, traceId);
   }
 
   toString(): string {
@@ -70,7 +70,7 @@ export function initializeTracing(): void {
   });
 
   sdk = new NodeSDK({
-    resource: new Resource({
+    resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME ?? 'carbonledger-backend',
     }),
     traceExporter,

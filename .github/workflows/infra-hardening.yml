@@ -1,0 +1,139 @@
+name: Infra hardening
+
+# Guards the DevOps hardening from #1791 (nginx security headers), #1806
+# (Prometheus retention + storage alerts), #1807 (Kubernetes NetworkPolicies)
+# and #1808 (non-root containers).
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "**/Dockerfile"
+      - "deploy/kubernetes/**"
+      - "infra/nginx/**"
+      - "monitoring/prometheus/**"
+      - "docker-compose.monitoring.yml"
+      - "tests/infra/**"
+      - ".github/workflows/infra-hardening.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - "**/Dockerfile"
+      - "deploy/kubernetes/**"
+      - "infra/nginx/**"
+      - "monitoring/prometheus/**"
+      - "docker-compose.monitoring.yml"
+      - "tests/infra/**"
+      - ".github/workflows/infra-hardening.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-tests:
+    name: Static checks + NetworkPolicy simulation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - run: pip install pytest==8.3.4 pyyaml==6.0.2
+      - run: pytest tests/infra -v
+
+  kubernetes:
+    name: Kubernetes manifest schema validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: kubeconform
+        run: |
+          docker run --rm -v "$PWD/deploy/kubernetes:/k:ro" ghcr.io/yannh/kubeconform:v0.6.7 \
+            -strict -summary \
+            /k/network-policies.yaml /k/prometheus.yaml /k/backend.yaml \
+            /k/frontend.yaml /k/indexer.yaml /k/canary-pause.yaml
+
+  prometheus:
+    name: Prometheus config and alert tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: promtool check config (docker-compose)
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool prom/prometheus:v2.55.1 check config /etc/prometheus/prometheus.yml
+      - name: promtool test rules (storage alerts fire at 80%)
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/p:ro" \
+            --entrypoint promtool prom/prometheus:v2.55.1 test rules /p/tests/prometheus-storage.test.yml
+
+  nginx:
+    name: nginx config + live security headers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Start nginx with stub upstreams
+        run: |
+          mkdir -p /tmp/certs
+          openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -days 1 \
+            -keyout /tmp/certs/privkey.pem -out /tmp/certs/fullchain.pem
+          cat > /tmp/stub.py <<'EOF'
+          import http.server, os
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200)
+                  self.send_header("Content-Type", "text/html")
+                  self.send_header("X-Frame-Options", "SAMEORIGIN")  # must be replaced by nginx
+                  self.end_headers(); self.wfile.write(b"ok")
+              def log_message(self, *a): pass
+          http.server.HTTPServer(("0.0.0.0", int(os.environ["PORT"])), H).serve_forever()
+          EOF
+          docker network create web
+          docker run -d --name backend  --network web -e PORT=3001 -v /tmp/stub.py:/stub.py:ro python:3.12-alpine python /stub.py
+          docker run -d --name frontend --network web -e PORT=3000 -v /tmp/stub.py:/stub.py:ro python:3.12-alpine python /stub.py
+          docker run -d --name nginx --network web -p 8443:443 -p 8080:80 \
+            -v "$PWD/infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/infra/nginx/security-headers.conf:/etc/nginx/security-headers.conf:ro" \
+            -v "$PWD/infra/nginx/proxy-hide-headers.conf:/etc/nginx/proxy-hide-headers.conf:ro" \
+            -v /tmp/certs:/etc/letsencrypt/live/yourdomain.com:ro \
+            nginx:1.27-alpine
+          sleep 3
+          docker exec nginx nginx -t
+      - name: Assert security headers on every route
+        run: |
+          set -euo pipefail
+          fail=0
+          check() { # url header regex
+            local h
+            h=$(curl -sk -o /dev/null -D - -X "${4:-GET}" "$1")
+            if ! grep -qiE "^$2: $3" <<<"$h"; then echo "::error::$1 missing/invalid $2"; echo "$h"; fail=1; fi
+            if [ "$(grep -ciE "^$2:" <<<"$h")" -gt 1 ]; then echo "::error::$1 duplicated $2"; fail=1; fi
+          }
+          for url in https://localhost:8443/ https://localhost:8443/api/credits https://localhost:8443/health http://localhost:8080/; do
+            check "$url" Strict-Transport-Security "max-age=[0-9]+; includeSubDomains"
+            check "$url" X-Frame-Options "DENY"
+            check "$url" X-Content-Type-Options "nosniff"
+          done
+          check https://localhost:8443/api/credits Content-Security-Policy "default-src 'none'"
+          check https://localhost:8443/api/credits Strict-Transport-Security "max-age" OPTIONS
+          check https://localhost:8443/ Content-Security-Policy "default-src 'self'"
+          exit $fail
+      - name: nginx logs
+        if: failure()
+        run: docker logs nginx
+
+  dockerfile-scan:
+    name: Dockerfile scan (no root user)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Trivy misconfiguration scan
+        # DS002 "Image user should not be 'root'" is HIGH: fail on any HIGH/CRITICAL.
+        run: |
+          mkdir -p /tmp/scan
+          for f in Dockerfile backend/Dockerfile frontend/Dockerfile oracle/Dockerfile pgbouncer/Dockerfile; do
+            d="/tmp/scan/$(dirname "$f" | tr / _)"; mkdir -p "$d"; cp "$f" "$d/Dockerfile"
+          done
+          docker run --rm -v /tmp/scan:/scan:ro aquasec/trivy:0.57.1 config \
+            --severity HIGH,CRITICAL --exit-code 1 /scan

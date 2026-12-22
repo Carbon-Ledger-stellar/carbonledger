@@ -109,7 +109,8 @@ export default function NetworkStatusIndicator({
         }}
       >
         <span
-          aria-hidden="true"
+          role="status"
+          aria-label="Loading..."
           style={{
             display: "inline-block",
             animation: "spin 1s linear infinite",

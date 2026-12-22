@@ -1,0 +1,14 @@
+{
+  "$comment": "Acceptance criteria registry. Tests reference criteria with a `// @ac <ID>` comment on the line(s) directly above `it(...)`/`test(...)`. Run `npm run ac:matrix` from backend/ to regenerate docs/ACCEPTANCE_CRITERIA_VERIFICATION.md.",
+  "source": "backend/test/ACCEPTANCE_CRITERIA_CHECKLIST.md",
+  "criteria": [
+    { "id": "AC-TESTDB-01", "area": "Test infrastructure", "title": "Test DB is spun up in CI via Docker", "verifiedBy": "CI configuration only (.github/workflows/backend-tests.yml, backend/docker-compose.test.yml); no automated test asserts it" },
+    { "id": "AC-AUTH-01", "area": "Auth", "title": "Valid signature → JWT issued" },
+    { "id": "AC-AUTH-02", "area": "Auth", "title": "Invalid signature or token → 401" },
+    { "id": "AC-RBAC-01", "area": "RBAC", "title": "Corporation cannot call verifier endpoints → 403" },
+    { "id": "AC-RBAC-02", "area": "RBAC", "title": "Reviewing verifier applications is admin-only" },
+    { "id": "AC-CERT-01", "area": "Certificate", "title": "Retired credit → certificate retrievable" },
+    { "id": "AC-CERT-02", "area": "Certificate", "title": "Non-existent retirement → 404" },
+    { "id": "AC-CERT-03", "area": "Certificate", "title": "Certificate contains all required fields and valid serial numbers" }
+  ]
+}

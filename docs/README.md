@@ -1,384 +1,280 @@
 # CarbonLedger Documentation
 
-Welcome to the CarbonLedger documentation! This directory contains all guides, references, and resources for contributors and users.
+This is the index for everything in `docs/`. Every document is listed once,
+grouped by topic. If you add, rename or remove a document, update this page in
+the same pull request. CI enforces this (see [Keeping the index
+correct](#keeping-the-index-correct)).
 
-## 📚 Documentation Index
-
-### 🚀 Getting Started
-
-Perfect for new contributors:
-
-| Document | Description | Time |
-|----------|-------------|------|
-| **[New Contributor Guide](NEW_CONTRIBUTOR_GUIDE.md)** | Complete overview for first-time contributors | 5 min read |
-| **[Quick Start Guide](QUICK_START.md)** | Fastest path from zero to running tests | 15-25 min |
-| **[Setup Checklist](SETUP_CHECKLIST.md)** | Step-by-step verification checklist | 10 min |
-
-### 📖 Detailed Guides
-
-In-depth documentation:
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[Contributing Guide](../CONTRIBUTING.md)** | Complete setup, workflow, and guidelines | All contributors |
-| **[Troubleshooting Guide](TROUBLESHOOTING.md)** | Solutions to common issues | Everyone |
-| **[Testnet Guide](TESTNET_GUIDE.md)** | Stellar testnet setup and usage | Developers |
-
-### 🏗️ Architecture
-
-Understanding the system:
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[Architecture Decision Records](adr/)** | Why we made key technical decisions | Developers |
-| **[Backend Module Boundaries](backend-module-boundaries.md)** | Module map, responsibilities, and allowed dependency directions for `backend/src` | Backend devs, Architects |
-| **[Pause Architecture](pause-architecture.md)** | Updated architecture diagrams and pause flow diagrams | Developers |
-| **[Deployment Guide](deployment.md)** | Production deployment instructions | DevOps |
-| **[Full Stack Deployment Guide](FULL_STACK_DEPLOYMENT.md)** | Phase 4 Testnet & Mainnet VPS/Systemd deployment | DevOps |
-| **[TTL Cost Analysis](ttl-cost.md)** | Soroban storage cost analysis | Developers |
-| **[Verifier Onboarding](verifier-onboarding.md)** | Guide for carbon verifiers | Verifiers |
-
-### 🎨 UX Documentation
-
-User experience and interaction design:
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[Pause UX Guide](pause-ux-guide.md)** | Comprehensive UX guide — personas, interaction patterns, error handling, accessibility, mobile (closes #1301) | Frontend devs, designers |
-| **[Pause User Flow Diagrams](pause-user-flow-diagrams.md)** | Mermaid sequence diagrams for all pause scenarios: activation, blocked user, auto-expiry, manual unpause, escalation (closes #1269) | Frontend devs, QA, designers |
-
-### 🌿 Carbon Domain References
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[Carbon Methodology Reference](CARBON_METHODOLOGY_REFERENCE.md)** | Supported methodologies, scoring rubric, and contract parameter mapping | All contributors |
-| **[Glossary](glossary.md)** | Definitions of domain and technical terms used across the project | All contributors |
-
-### 📘 Tutorials
-
-Step-by-step guides for end users:
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[How a Credit is Retired](tutorials/retiring-a-credit.md)** | Step-by-step walkthrough of retiring a carbon credit, including the retirement certificate and how to verify it | Corporate users, non-technical users |
-
-### 🔌 API Documentation
-
-Technical references:
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[Backend API Reference](../backend/docs/API_REFERENCE.md)** | Backend API endpoints and auth flow | Frontend devs, integrators |
-| **[Error Code Reference](error-codes.md)** | All 23 contract error codes with causes, resolutions, and frontend mapping | Frontend devs, integrators |
-| **[Pause API Reference](pause-api-reference.md)** | All pause function signatures, parameters, and CLI examples | Developers, operators |
-
-### 🔒 Security Documentation
-
-| Document | Description | Audience |
-|----------|-------------|----------|
-| **[Security Principles](SECURITY_PRINCIPLES.md)** | Overall security posture and policies | All |
-| **[Pause Security Analysis](pause-security-analysis.md)** | Threat model and risk mitigation for the pause mechanism | Security, Developers |
-| **[Pause Specification](pause-specification.md)** | Design decisions and state model for emergency pause | Developers |
+**Jump to:**
+[Getting Started](#getting-started) ·
+[Architecture](#architecture) ·
+[API](#api) ·
+[Smart Contracts](#smart-contracts) ·
+[Carbon Domain](#carbon-domain) ·
+[Operations](#operations) ·
+[Security](#security) ·
+[Testing & Quality](#testing--quality) ·
+[Emergency Pause Feature](#emergency-pause-feature) ·
+[Frontend & UX](#frontend--ux) ·
+[Contributing & Process](#contributing--process) ·
+[Project Records](#project-records)
 
 ---
 
-## 🎯 Quick Navigation
+## Getting Started
 
-### I want to...
+| Document | Description |
+|----------|-------------|
+| [New Contributor Guide](NEW_CONTRIBUTOR_GUIDE.md) | Overview for first-time contributors — start here |
+| [Quick Start](QUICK_START.md) | Fastest path from zero to running tests |
+| [Setup Checklist](SETUP_CHECKLIST.md) | Step-by-step verification of your environment |
+| [Local Development Setup](LOCAL_DEVELOPMENT_SETUP.md) | Full local environment setup |
+| [Docker Compose Guide](DOCKER_COMPOSE_GUIDE.md) | Running the full local stack with Docker Compose |
+| [Configuration](configuration.md) | Environment variable reference |
+| [Quick Reference](QUICK_REFERENCE.md) | Common commands and values at a glance |
+| [Troubleshooting](TROUBLESHOOTING.md) | Solutions to common problems |
+| [Folder Structure](folder-structure.md) | Repository layout |
+| [Glossary](GLOSSARY.md) | Carbon-market and technical terms |
 
-#### Start Contributing
-1. Read [New Contributor Guide](NEW_CONTRIBUTOR_GUIDE.md)
-2. Follow [Quick Start Guide](QUICK_START.md)
-3. Use [Setup Checklist](SETUP_CHECKLIST.md) to verify
+## Architecture
 
-#### Fix a Problem
-1. Check [Troubleshooting Guide](TROUBLESHOOTING.md)
-2. Search [GitHub Issues](https://github.com/YOUR_USERNAME/carbonledger/issues)
-3. Ask in [Discussions](https://github.com/YOUR_USERNAME/carbonledger/discussions)
+| Document | Description |
+|----------|-------------|
+| [Architecture Decision Records](adr/README.md) | Why key technical decisions were made (ADR-001 onwards) |
+| [Implementation Guide](IMPLEMENTATION_GUIDE.md) | How the system is put together end to end |
+| [Database Schema](DATABASE_SCHEMA.md) | PostgreSQL schema reference |
+| [Contract Events](contract-events.md) | Events emitted by the Soroban contracts |
+| [Cross-Contract Invariant: Issued ≤ Verified](cross-contract-invariant-spec.md) | Invariant spanning registry, oracle and credit contracts |
+| [IPFS Content Integrity](IPFS_CONTENT_INTEGRITY.md) | How off-chain documents are verified |
+| [Oracle Audit Chain](oracle-audit-chain.md) | Tamper-evident oracle submission history |
+| [Oracle Price Methodology (TWAP)](oracle-price-methodology.md) | How the oracle derives prices |
+| [Freighter Wallet Integration](freighter-integration.md) | Wallet connection and signing |
+| [i18n Library Choice](i18n-library-choice.md) | next-intl vs react-i18next decision |
 
-#### Deploy to Testnet
-1. Read [Testnet Guide](TESTNET_GUIDE.md)
-2. Follow deployment steps
-3. Test contract interactions
+## API
 
-#### Understand Architecture
-1. Read [ADR Index](adr/README.md)
-2. Review specific decisions
-3. Review [Backend Module Boundaries](backend-module-boundaries.md)
-4. Check [Main README](../README.md#-architecture)
+| Document | Description |
+|----------|-------------|
+| [API Integration Guide](API_INTEGRATION_GUIDE.md) | Third-party integration: auth, pagination, errors, workflows, v0 → v1 migration |
+| [Runnable API Examples](examples/api-integration/README.md) | Node.js and Python scripts for the integration guide |
+| [API Overview](API.md) | REST API overview |
+| [API Versioning & Deprecation Policy](api-versioning.md) | `/api/v1` versioning and the deprecation lifecycle |
+| [GraphQL API](GRAPHQL_API.md) | GraphQL schema and queries |
+| [API Key Authentication](API_KEY_AUTHENTICATION.md) | Creating, using, rotating and revoking third-party API keys; per-tier rate limits |
+| [Realtime API (WebSocket and SSE)](REALTIME_API.md) | `/ws` WebSocket protocol and the indexer `/events` SSE stream |
+| [Error Codes](error-codes.md) | Contract error codes with causes and frontend mapping |
+| [Webhook Verification Examples](WEBHOOK_VERIFICATION_EXAMPLES.md) | Verifying webhook signatures |
+| [Satellite Webhook Authentication](satellite-webhook-auth.md) | Authenticating satellite-data webhooks |
+| [OpenAPI spec](openapi.yaml) | OpenAPI definition |
+| [Pause OpenAPI spec](openapi-pause.yaml) | OpenAPI definition for the pause endpoints |
+| [Postman Collection](postman/README.md) | Postman collection and testnet environment |
 
-#### Deploy to Production
-1. Read [Deployment Guide](deployment.md)
-2. Review security checklist
-3. Follow deployment steps
+## Smart Contracts
+
+| Document | Description |
+|----------|-------------|
+| [Smart Contract Development Guide](SMART_CONTRACTS.md) | Building and testing the Soroban contracts |
+| [Contract Upgrade Guide](UPGRADE_GUIDE.md) | Upgrade procedure and governance |
+| [Contract Upgrade Tests](UPGRADE_TEST_README.md) | How to run the upgrade tests and what they verify |
+| [Contract Performance Benchmarks](benchmarking.md) | Benchmark results and method |
+| [Soroban Resource Profile — marketplace](resource-profile.md) | CPU/memory profile of `carbon_marketplace` |
+| [Storage TTL Cost Notes](ttl-cost.md) | Soroban storage TTL extension costs |
+| [Formal Verification](formal-verification.md) | Formal verification of the credit contract |
+| [ZK Proof of Retirement — Spec](zk-proof-spec.md) | Zero-knowledge retirement proof design |
+| [Vintage Year Validation Spec](vintage-year-validation-spec.md) | Vintage-year rules enforced on-chain |
+| [Access Control Policy](access-control.md) | Roles and permissions |
+
+## Carbon Domain
+
+| Document | Description |
+|----------|-------------|
+| [Carbon Methodology Reference](CARBON_METHODOLOGY_REFERENCE.md) | Supported methodologies and contract parameter mapping |
+| [Methodology Scoring Rubric](METHODOLOGY_SCORING_RUBRIC.md) | Scoring criteria, rationale, review process and changelog |
+| [Methodology Monitoring Schemas](methodology-schemas.md) | Versioned monitoring-data schemas per methodology |
+| [Carbon Credit Lifecycle](carbon-credit-lifecycle.md) | Credit states from issuance to retirement |
+| [Credit Lifecycle (detailed)](CREDIT_LIFECYCLE.md) | Detailed lifecycle reference |
+| [Verifier Onboarding](verifier-onboarding.md) | Guide for carbon verifiers |
+| [Tutorial: How a Credit is Retired](tutorials/retiring-a-credit.md) | Retirement walkthrough for non-technical users |
+
+## Operations
+
+### Deployment & Release
+
+| Document | Description |
+|----------|-------------|
+| [Deployment Guide](DEPLOYMENT_GUIDE.md) | Main deployment guide |
+| [Deployment (production)](deployment.md) | Production deployment instructions |
+| [Full Stack Deployment](FULL_STACK_DEPLOYMENT.md) | Testnet & mainnet VPS/systemd deployment |
+| [Docker Swarm Deployment Notes](SWARM_DEPLOYMENT.md) | Settings to add when deploying to a Swarm cluster |
+| [Deployment Runbooks](DEPLOYMENT_RUNBOOKS.md) | Step-by-step deployment runbooks |
+| [Deployment Checklist](DEPLOYMENT_CHECKLIST.md) | Project registration with documents — release checklist |
+| [Testnet Guide](TESTNET_GUIDE.md) | Stellar testnet setup and usage |
+| [Testnet Deployment Runbook](TESTNET_DEPLOYMENT_RUNBOOK.md) | Deploying contracts to testnet |
+| [Mainnet Deployment Runbook](MAINNET_DEPLOYMENT.md) | Deploying contracts to mainnet |
+| [Release Process](RELEASE_PROCESS.md) | Versioning and release steps |
+| [Database Migration Policy](database-migration-policy.md) | Rules for schema migrations |
+| [Zero-Downtime Migrations](zero-downtime-migrations.md) | Expand/contract migration playbook |
+
+### Backup, Recovery & Failover
+
+| Document | Description |
+|----------|-------------|
+| [Backup & Restore Guide](BACKUP_RESTORE.md) | Database backup and restore |
+| [Backup & Restore Quick Start](BACKUP_RESTORE_QUICKSTART.md) | Short version of the above |
+| [Backup & Restore Checklist](BACKUP_RESTORE_CHECKLIST.md) | Implementation status checklist |
+| [Disaster Recovery Plan](DISASTER_RECOVERY_PLAN.md) | Organisation-wide DR plan |
+| [Disaster Recovery Plan (infrastructure)](disaster-recovery-plan.md) | RPO/RTO, backup inventory and recovery steps |
+| [DR Testing Schedule](DR_TESTING_SCHEDULE.md) | When and how DR is exercised |
+| [DR Test Results Template](templates/DR_TEST_RESULTS_TEMPLATE.md) | Template for recording DR test results |
+| [Recovery Procedures](recovery-procedures.md) | Emergency pause, freeze and recovery procedures for the contracts |
+| [Failover Runbooks](FAILOVER_RUNBOOKS.md) | Database, API and network failover |
+| [Failover Checklist](FAILOVER_CHECKLIST.md) | Checklist for running a failover |
+| [RDS Cross-Region Failover](RDS_CROSS_REGION_FAILOVER.md) | RDS cross-region failover runbook |
+| [Redis High Availability](RUNBOOK_REDIS_HA.md) | Redis HA runbook |
+| [Oracle Disaster Recovery](oracle-disaster-recovery.md) | Oracle warm standby and automatic failover |
+
+### Incidents & Monitoring
+
+| Document | Description |
+|----------|-------------|
+| [Incident Response Guide](INCIDENT_RESPONSE.md) | Severity levels, roles and process |
+| [Incident Runbooks](runbooks/README.md) | Per-incident runbooks (exploit, key compromise, oracle failure, …) |
+| [Production Incident Runbooks](RUNBOOKS.md) | Consolidated production runbooks |
+| [Observability Guide](OBSERVABILITY_GUIDE.md) | Structured logging and alerting |
+| [Oracle Configuration](oracle-configuration.md) | Configuring the oracle service |
+| [Key Rotation Procedures](KEY_ROTATION_PROCEDURES.md) | Rotating keys and secrets |
+
+## Security
+
+| Document | Description |
+|----------|-------------|
+| [Security Principles](SECURITY_PRINCIPLES.md) | Security posture for contributors |
+| [Secrets Management](secrets-management.md) | How secrets are stored and accessed |
+| [Secret Management — Complete Reference](secret-management-complete.md) | Full secret-management reference |
+| [KYC Provider Hardening](security/kyc-provider-hardening.md) | KYC provider configuration and fallback policy |
+| [ZK Retirement Proof — Security Analysis](zk-proof-security-analysis.md) | Threat analysis of the ZK proof |
+| [Pause Mechanism Security Analysis](pause-security-analysis.md) | Threat model for the pause mechanism |
+| [Pause Feature Security Review](pause-security-review.md) | Security review of the pause feature |
+| [Pause Penetration Test Spec](security/PAUSE_FEATURE_PENETRATION_TEST_SPEC.md) | Penetration test plan for the pause feature |
+| [Dependency Management Policy](DEPENDENCY_MANAGEMENT.md) | Dependency updates and vulnerability handling |
+
+## Testing & Quality
+
+| Document | Description |
+|----------|-------------|
+| [Testing Strategy](TESTING_STRATEGY.md) | Overall testing approach |
+| [Acceptance Criteria Traceability Matrix](ACCEPTANCE_CRITERIA_VERIFICATION.md) | Generated map from acceptance criteria to tests |
+| [Cross-Contract Integration Testing](integration-testing.md) | Running the multi-contract integration tests |
+| [Contract Upgrade Tests](UPGRADE_TEST_README.md) | Upgrade test suite (also listed under Smart Contracts) |
+| [Oracle Testing Guide](testing-guide.md) | Testing the oracle service |
+| [Visual Regression Testing](VISUAL_REGRESSION_TESTING.md) | Screenshot-diff tests |
+| [Browser Compatibility Matrix](browser-compatibility.md) | Supported browsers and wallet extensions |
+| [Accessibility Audit Checklist](ACCESSIBILITY_AUDIT_CHECKLIST.md) | WCAG audit checklist |
+| [Touch Target Audit](touch-target-audit.md) | Mobile touch-target audit |
+
+## Emergency Pause Feature
+
+| Document | Description |
+|----------|-------------|
+| [Pause Feature Hub](pause-feature/README.md) | Rollout plan, release notes, training, design and feedback survey |
+| [Pause Feature Spec](pause-feature-spec.md) | Comprehensive specification |
+| [Pause Functionality Specification](pause-specification.md) | Design decisions and state model |
+| [Pause Architecture](pause-architecture.md) | Architecture and flow diagrams |
+| [Pause API Reference](pause-api-reference.md) | Function signatures, parameters and CLI examples |
+| [Pause Contract API](pause-contract-api.md) | Contract-level API reference |
+| [Pause Events](PAUSE_EVENTS.md) | Pause event reference |
+| [Pause Webhook Events](pause-webhook-events.md) | Webhook payloads for pause events |
+| [Pause Error Codes](pause-error-codes-reference.md) | Pause errors and remediation |
+| [Pause Integration Guide](pause-integration-guide.md) | Handling pauses in client applications |
+| [Pause SDK Examples](sdk-examples/pause-integration-examples.md) | Code examples for pause handling |
+| [Emergency Pause Procedures](EMERGENCY_PAUSE_PROCEDURES.md) | When and how to pause |
+| [Pause Operations Guide](PAUSE_OPERATIONS_GUIDE.md) | Operating the pause mechanism |
+| [Admin Pause Operations Guide](ADMIN_PAUSE_OPERATIONS_GUIDE.md) | Admin procedures |
+| [Admin Dashboard Pause Guide](ADMIN_DASHBOARD_PAUSE_GUIDE.md) | Pausing and resuming from the dashboard |
+| [Pause Dashboard User Guide](pause-dashboard-user-guide.md) | Dashboard pause controls |
+| [Tutorial: Handling Contract Pauses](tutorials/pause-operations-tutorial.md) | Hands-on pause tutorial |
+| [Pause Monitoring Guide](PAUSE_MONITORING_GUIDE.md) | Monitoring pause state |
+| [Production Pause Monitoring & Alerting](pause-monitoring-guide.md) | Production alerting for pauses |
+| [Pause Analytics](pause-analytics.md) | Pause analytics and metrics |
+| [Pause Disaster Recovery Guide](pause-disaster-recovery-guide.md) | Backup, recovery and drills for pause state |
+| [Pause Testing Guide](PAUSE_TESTING_GUIDE.md) | Testing pause functionality |
+| [Pause Experiments](pause-experiments.md) | Experiment and rollout configuration |
+| [Pause FAQ](pause-faq.md) | Frequently asked questions |
+
+## Frontend & UX
+
+| Document | Description |
+|----------|-------------|
+| [Development Guidelines](development-guidelines.md) | Frontend and backend coding guidelines |
+| [Documentation Assets](assets/README.md) | Images used in the guides |
+| [Pause UX Guide](pause-ux-guide.md) | Personas, interaction patterns and accessibility for pause UI |
+| [Pause User Flow Diagrams](pause-user-flow-diagrams.md) | Sequence diagrams for pause scenarios |
+| [Pause UI Usage Guidelines](pause-ui-usage-guidelines.md) | Implementing the pause UI |
+| [Pause UI Error States](pause-ui-error-states-guide.md) | Error and resilience states |
+| [Pause Feature Accessibility Report](pause-feature-accessibility-report.md) | Accessibility audit results |
+| [Pause UI Screen Reader Audit](pause-ui-screen-reader-audit.md) | Screen-reader test report |
+| [Pause UI Mobile Testing Report](pause-ui-mobile-testing-report.md) | Cross-device responsiveness report |
+| [Pause UI Usability Test Report](pause-ui-usability-test-report.md) | Usability test results |
+
+## Contributing & Process
+
+| Document | Description |
+|----------|-------------|
+| [Contributing Guide](../CONTRIBUTING.md) | Setup, workflow and guidelines |
+| [Branch Protection Guide](BRANCH_PROTECTION_GUIDE.md) | Branch protection configuration |
+| [Release Process](RELEASE_PROCESS.md) | How releases are cut |
+| [Dependency Management Policy](DEPENDENCY_MANAGEMENT.md) | Keeping dependencies current |
+
+## Project Records
+
+Historical write-ups kept for reference. They describe past work and may be
+out of date.
+
+| Document | Description |
+|----------|-------------|
+| [Issue Backlog](ISSUE_BACKLOG.md) | Original list of contributor issues (proposed work) |
+| [PR: Contract Error Code Reference](pr-error-codes-reference.md) | PR description |
+| [PR: Fuzz Tests](pr-fuzz-tests.md) | PR description — property-based fuzz tests |
+| [PR: Log Aggregation](pr-log-aggregation.md) | PR description — Loki, Promtail and Grafana |
+| [PR: Verifier Confirmation Dialog](pr-verifier-confirmation-dialog.md) | PR description |
+| [Fix Plan: Project Detail Skeleton](fix-project-detail-skeleton.md) | Fix plan for skeleton loading |
 
 ---
 
-## 📋 Documentation Standards
+## Keeping the index correct
 
-### File Naming
+`node scripts/check-docs.mjs` runs in CI
+([`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml)) on
+every pull request that touches `docs/`. It fails when:
 
-- Use `SCREAMING_SNAKE_CASE.md` for guides (e.g., `QUICK_START.md`)
-- Use `kebab-case.md` for technical docs (e.g., `deployment.md`)
-- Use `ADR-NNN-title.md` for architecture decisions
+- a document in `docs/` is not linked from this index (sub-folders with their
+  own `README.md`, such as `adr/` and `runbooks/`, are covered by linking that
+  README);
+- a link or `#anchor` in this index does not resolve;
+- any document references a `scripts/...` file that does not exist.
 
-### Structure
-
-All guides should include:
-- Clear title and description
-- Table of contents (for long docs)
-- Step-by-step instructions
-- Code examples
-- Troubleshooting section
-- Links to related docs
-
-### Code Examples
+Run it locally before pushing:
 
 ```bash
-# Always include comments
-command --flag value  # Explain what this does
-
-# Show expected output
-# Output: Success message
+node scripts/check-docs.mjs
 ```
 
-### Cross-References
-
-Link to related documentation:
-- Use relative paths: `[Guide](GUIDE.md)`
-- Link to specific sections: `[Section](GUIDE.md#section)`
-- Reference external docs: `[Stellar Docs](https://developers.stellar.org)`
-
----
-
-## 🔄 Documentation Workflow
-
-### Adding New Documentation
-
-1. **Create the document:**
-   ```bash
-   touch docs/NEW_GUIDE.md
-   ```
-
-2. **Follow the template:**
-   - Title and description
-   - Table of contents
-   - Main content
-   - Examples
-   - Troubleshooting
-   - Related links
-
-3. **Update this index:**
-   - Add to appropriate section
-   - Include description
-   - Specify audience
-
-4. **Link from other docs:**
-   - Update [Main README](../README.md)
-   - Update [Contributing Guide](../CONTRIBUTING.md)
-   - Cross-reference related docs
-
-### Updating Documentation
-
-1. **Keep it current:**
-   - Update when code changes
-   - Verify commands still work
-   - Check links aren't broken
-
-2. **Test instructions:**
-   - Follow your own guide
-   - Verify on clean machine
-   - Test on multiple platforms
-
-3. **Get feedback:**
-   - Ask for reviews
-   - Watch for issues
-   - Update based on questions
-
----
-
-## 🎓 Learning Path
-
-### For New Contributors
-
-1. **Week 1: Setup**
-   - [ ] Read [New Contributor Guide](NEW_CONTRIBUTOR_GUIDE.md)
-   - [ ] Complete [Quick Start](QUICK_START.md)
-   - [ ] Run all tests successfully
-   - [ ] Deploy to testnet
-
-2. **Week 2: Understanding**
-   - [ ] Read [Architecture Decisions](adr/)
-   - [ ] Review smart contract code
-   - [ ] Understand backend API
-   - [ ] Explore frontend components
-
-3. **Week 3: Contributing**
-   - [ ] Pick a good first issue
-   - [ ] Make your first PR
-   - [ ] Get code reviewed
-   - [ ] Iterate and merge
-
-### For Experienced Developers
-
-1. **Day 1: Setup**
-   - [ ] Quick setup (15-20 min)
-   - [ ] Review architecture
-   - [ ] Deploy to testnet
-
-2. **Day 2: Deep Dive**
-   - [ ] Read relevant ADRs
-   - [ ] Review contract code
-   - [ ] Test key features
-
-3. **Day 3: Contribute**
-   - [ ] Pick an issue
-   - [ ] Submit PR
-   - [ ] Engage with community
-
----
-
-## 📊 Documentation Coverage
-
-### Guides Available
-
-- ✅ New contributor onboarding
-- ✅ Quick start (< 30 min)
-- ✅ Detailed setup guide
-- ✅ Troubleshooting reference
-- ✅ Testnet setup
-- ✅ Architecture decisions
-- ✅ Backend module boundaries
-- ✅ Glossary
-- ✅ API documentation
-- ✅ Deployment guide
-
-### Guides Needed
-
-- ⏳ Security best practices
-- ⏳ Performance optimization
-- ⏳ Monitoring and observability
-- ⏳ Backup and recovery
-- ⏳ Upgrade procedures
-- ⏳ Integration testing guide
-
-**Want to help?** Pick a missing guide and create it!
-
----
-
-## 🤝 Contributing to Documentation
-
-Documentation contributions are highly valued!
-
-### What to Contribute
-
-- Fix typos and grammar
-- Add missing steps
-- Improve clarity
-- Add examples
-- Update outdated info
-- Create new guides
-
-### How to Contribute
-
-1. **Edit directly:**
-   ```bash
-   git checkout -b docs/improve-quick-start
-   # Edit docs/QUICK_START.md
-   git commit -m "docs: clarify database setup steps"
-   git push origin docs/improve-quick-start
-   ```
-
-2. **Follow style guide:**
-   - Use clear, concise language
-   - Include code examples
-   - Add troubleshooting tips
-   - Link to related docs
-
-3. **Test your changes:**
-   - Follow your own instructions
-   - Verify on clean machine
-   - Check all links work:
-     ```bash
-     lychee docs/  # Fails on broken internal links
-     ```
-
----
-
-## 🔍 Finding Information
-
-### Search Tips
-
-1. **Use GitHub search:**
-   - Search across all docs
-   - Filter by file type
-   - Search in code
-
-2. **Check the index:**
-   - This README
-   - [Main README](../README.md)
-   - [Contributing Guide](../CONTRIBUTING.md)
-
-3. **Browse by topic:**
-   - Setup: Quick Start, Contributing
-   - Issues: Troubleshooting
-   - Architecture: ADRs
-   - Deployment: Deployment Guide
-
-### Still Can't Find It?
-
-1. Search [GitHub Issues](https://github.com/YOUR_USERNAME/carbonledger/issues)
-2. Ask in [Discussions](https://github.com/YOUR_USERNAME/carbonledger/discussions)
-3. Check [Stellar Docs](https://developers.stellar.org)
-
----
-
-## 📝 Documentation Checklist
-
-Before submitting documentation:
-
-- [ ] Spell-checked and grammar-checked
-- [ ] Code examples tested
-- [ ] Links verified
-- [ ] Screenshots current (if any)
-- [ ] Cross-references added
-- [ ] Index updated
-- [ ] Follows style guide
-- [ ] Tested on clean machine
-- [ ] Internal links pass the link checker (`lychee docs/`)
-
----
-
-## 🎯 Documentation Goals
-
-### Objectives
-
-1. **Onboard new contributors in < 30 minutes**
-2. **Reduce setup issues by 80%**
-3. **Answer common questions proactively**
-4. **Make architecture decisions transparent**
-5. **Enable self-service troubleshooting**
-
-### Metrics
-
-- Time to first successful test run
-- Number of setup-related issues
-- Documentation feedback scores
-- Contributor retention rate
-
----
-
-## 🙏 Thank You
-
-Thank you for reading and contributing to our documentation! Clear docs make the project accessible to everyone.
-
-**Questions?** Ask in [Discussions](https://github.com/YOUR_USERNAME/carbonledger/discussions)
-
-**Found an issue?** [Report it](https://github.com/YOUR_USERNAME/carbonledger/issues/new)
-
-**Want to help?** Pick a doc to improve and submit a PR!
-
----
-
-**Last Updated:** 2024  
-**Maintained By:** CarbonLedger Contributors
+### Docs site
+
+CarbonLedger has no docs-site build (Docusaurus, MkDocs, etc.). GitHub
+renders this file as the landing page for the `docs/` folder, and that is how
+the docs are browsed. If a docs site is added later, use this file as the
+site index. MkDocs, for example, serves `README.md` as a directory's index page
+by default. Also add the site build to `docs-check.yml`.
+
+## Writing documentation
+
+- **File names:** `SCREAMING_SNAKE_CASE.md` for guides, `kebab-case.md` for
+  technical references, `ADR-NNN-title.md` for architecture decisions.
+- **Links:** use relative paths (`[Guide](GUIDE.md)`,
+  `[Section](GUIDE.md#section)`).
+- **Commands and scripts:** only reference scripts that exist in the
+  repository. CI checks this. If a guide shows a snippet for the reader to
+  save locally, don't give it a `scripts/` path.
+- **New documents:** add a row to the right section of this index in the same
+  PR.

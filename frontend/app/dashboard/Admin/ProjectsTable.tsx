@@ -5,11 +5,13 @@ import {
   colors, typography, spacing, borderRadius, shadows, statusBadge,
 } from '../../../styles/design-system';
 import { AdminProject, suspendProject } from '../../../lib/admin-api';
+import { TableDensity, rowHeightFor } from '../../../lib/table-density';
 
 interface Props {
   projects:    AdminProject[];
   loading:     boolean;
   onSuspended: (projectId: string, txHash: string) => void;
+  density?:    TableDensity;
 }
 
 function fmtTonnes(n: number): string {
@@ -49,7 +51,8 @@ interface ModalState {
   projectName: string;
 }
 
-export function ProjectsTable({ projects, loading, onSuspended }: Props) {
+export function ProjectsTable({ projects, loading, onSuspended, density = 'comfortable' }: Props) {
+  const rowHeight = rowHeightFor(density);
   const [modal,      setModal]      = useState<ModalState | null>(null);
   const [reason,     setReason]     = useState('');
   const [suspending, setSuspending] = useState(false);
@@ -132,9 +135,9 @@ export function ProjectsTable({ projects, loading, onSuspended }: Props) {
               <tbody>
                 {loading
                   ? Array.from({ length: 6 }).map((_, i) => (
-                      <tr key={i} style={{ borderBottom: `1px solid ${colors.neutral[100]}` }}>
+                      <tr key={i} style={{ borderBottom: `1px solid ${colors.neutral[100]}`, height: `${rowHeight}px` }}>
                         {[160, 80, 70, 60, 60, 110, 80, 70].map((w, j) => (
-                          <td key={j} style={{ padding: `${spacing[4]} ${spacing[4]}` }}>
+                          <td key={j} style={{ padding: `${spacing[4]} ${spacing[4]}`, height: `${rowHeight}px` }}>
                             <div style={{
                               height:      '16px',
                               width:       `${w}px`,
@@ -157,12 +160,13 @@ export function ProjectsTable({ projects, loading, onSuspended }: Props) {
                           style={{
                             borderBottom: i < projects.length - 1 ? `1px solid ${colors.neutral[100]}` : 'none',
                             transition:   'background 0.1s',
+                            height:       `${rowHeight}px`,
                           }}
                           onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = colors.neutral[50]; }}
                           onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                         >
                           {/* Project name + ID */}
-                          <td style={{ padding: `${spacing[4]} ${spacing[4]}`, maxWidth: '220px' }}>
+                          <td style={{ padding: `${spacing[4]} ${spacing[4]}`, maxWidth: '220px', height: `${rowHeight}px` }}>
                             <div style={{
                               fontFamily:   typography.fontFamily.sans,
                               fontSize:     typography.fontSize.sm,
@@ -262,6 +266,8 @@ export function ProjectsTable({ projects, loading, onSuspended }: Props) {
                                   cursor:       'pointer',
                                   transition:   'all 0.15s',
                                   whiteSpace:   'nowrap',
+                                  minWidth:     '44px',
+                                  minHeight:    '44px',
                                 }}
                                 onMouseEnter={e => {
                                   const el = e.currentTarget;
@@ -446,7 +452,6 @@ export function ProjectsTable({ projects, loading, onSuspended }: Props) {
                     fontSize:     typography.fontSize.sm,
                     color:        colors.neutral[900],
                     resize:       'vertical',
-                    outline:      'none',
                     boxSizing:    'border-box',
                     marginBottom: spacing[4],
                     transition:   'border-color 0.15s',

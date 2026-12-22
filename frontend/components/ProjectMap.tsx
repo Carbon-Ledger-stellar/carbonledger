@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import L, { LatLngExpression } from "leaflet";
@@ -9,6 +9,7 @@ import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
 import ErrorBoundary from "./ErrorBoundary";
+import { EmptyState } from "./EmptyState";
 import MapFallbackTable from "./MapFallbackTable";
 import { formatTonnes } from "../lib/carbon-utils";
 import { getProjectTypeColor, MapPin } from "../lib/map-utils";
@@ -48,25 +49,36 @@ interface ClusteredMapProps {
 
 type ProjectMapProps = SingleMarkerProps | ClusteredMapProps;
 
+/** localStorage key for the persisted map/list view preference. */
+export const MAP_VIEW_STORAGE_KEY = "cl_project_map_view";
+
+type MapView = "map" | "list";
+
+/** True when the browser can create a WebGL context (Leaflet tiles need it). */
+function isWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(
+      canvas.getContext("webgl") || canvas.getContext("experimental-webgl")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function ClusteredMap({ pins }: { pins: MapPin[] }) {
   if (pins.length === 0) {
     return (
       <div
-        style={{
-          height: "420px",
-          width: "100%",
-          borderRadius: "0.75rem",
-          border: "1px solid #e5e7eb",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#6b7280",
-          fontSize: "0.875rem",
-          background: "#f9fafb",
-        }}
         role="status"
       >
-        No projects match the current filters.
+        <EmptyState
+          illustration="search"
+          title="No projects match the current filters"
+          description="Try clearing or widening your filters, or browse the marketplace to find credits."
+          actionLabel="Browse the marketplace"
+          actionHref="/marketplace"
+        />
       </div>
     );
   }
@@ -147,7 +159,8 @@ function ClusteredMap({ pins }: { pins: MapPin[] }) {
  *    longitude, projectName; used by the project detail page), or
  *  - a clustered multi-project map (pass `pins`; used by the
  *    marketplace page), with pins color-coded by projectType,
- *    click-to-view popovers, and a table-view toggle.
+ *    click-to-view popovers, and a persisted map/list view toggle
+ *    (with a WebGL-unavailable fallback message).
  *
  * Accessibility note: Leaflet markers are keyboard-focusable and
  * Enter/Space-activatable by default (no extra wiring needed for
@@ -159,7 +172,38 @@ function ClusteredMap({ pins }: { pins: MapPin[] }) {
  * view, not just an error fallback.
  */
 export default function ProjectMap(props: ProjectMapProps) {
-  const [view, setView] = useState<"map" | "table">("map");
+  const [view, setView] = useState<MapView>("map");
+  const [webglAvailable, setWebglAvailable] = useState(true);
+  const [preferenceLoaded, setPreferenceLoaded] = useState(false);
+
+  // Restore the persisted preference and detect WebGL support on mount.
+  useEffect(() => {
+    const available = isWebGLAvailable();
+    setWebglAvailable(available);
+
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(MAP_VIEW_STORAGE_KEY);
+    } catch {
+      // localStorage may be unavailable (private mode, etc.)
+    }
+
+    if (stored === "map" || stored === "list") {
+      setView(stored);
+    } else if (!available) {
+      setView("list");
+    }
+    setPreferenceLoaded(true);
+  }, []);
+
+  function selectView(next: MapView) {
+    setView(next);
+    try {
+      window.localStorage.setItem(MAP_VIEW_STORAGE_KEY, next);
+    } catch {
+      // ignore persistence failures
+    }
+  }
 
   if (props.pins === undefined) {
     // Legacy single-marker mode — unchanged from the original implementation.
@@ -183,34 +227,100 @@ export default function ProjectMap(props: ProjectMapProps) {
 
   const { pins } = props;
 
+  const showMap = view === "map" && webglAvailable;
+
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.5rem" }}>
+      <div
+        role="group"
+        aria-label="Project view"
+        style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginBottom: "0.5rem" }}
+      >
         <button
           type="button"
-          onClick={() => setView((v) => (v === "map" ? "table" : "map"))}
-          aria-pressed={view === "table"}
+          onClick={() => selectView("map")}
+          aria-pressed={view === "map"}
+          disabled={!webglAvailable}
           style={{
             fontSize: "0.75rem",
             fontWeight: 600,
             padding: "0.4rem 0.75rem",
             borderRadius: "0.375rem",
             border: "1px solid #d1d5db",
-            background: "#fff",
-            color: "#374151",
+            background: view === "map" ? "#16a34a" : "#fff",
+            color: view === "map" ? "#fff" : "#374151",
+            cursor: webglAvailable ? "pointer" : "not-allowed",
+            opacity: webglAvailable ? 1 : 0.5,
+          }}
+        >
+          Map view
+        </button>
+        <button
+          type="button"
+          onClick={() => selectView("list")}
+          aria-pressed={view === "list"}
+          style={{
+            fontSize: "0.75rem",
+            fontWeight: 600,
+            padding: "0.4rem 0.75rem",
+            borderRadius: "0.375rem",
+            border: "1px solid #d1d5db",
+            background: view === "list" ? "#16a34a" : "#fff",
+            color: view === "list" ? "#fff" : "#374151",
             cursor: "pointer",
           }}
         >
-          {view === "map" ? "Switch to table view" : "Switch to map view"}
+          List view
         </button>
       </div>
 
-      {view === "table" ? (
-        <MapFallbackTable pins={pins} />
-      ) : (
+      {!webglAvailable && preferenceLoaded && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            padding: "0.75rem 1rem",
+            marginBottom: "0.5rem",
+            borderRadius: "0.5rem",
+            border: "1px solid #fcd34d",
+            background: "#fffbeb",
+            color: "#92400e",
+            fontSize: "0.8rem",
+          }}
+        >
+          <span>
+            The map view is unavailable because WebGL is not supported in this browser. Showing the list view instead.
+          </span>
+          <button
+            type="button"
+            onClick={() => selectView("list")}
+            style={{
+              fontSize: "0.75rem",
+              fontWeight: 600,
+              padding: "0.35rem 0.75rem",
+              borderRadius: "0.375rem",
+              border: "1px solid #d1d5db",
+              background: "#fff",
+              color: "#374151",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Switch to list view
+          </button>
+        </div>
+      )}
+
+      {showMap ? (
         <ErrorBoundary fallback={<MapFallbackTable pins={pins} />}>
           <ClusteredMap pins={pins} />
         </ErrorBoundary>
+      ) : (
+        <MapFallbackTable pins={pins} />
       )}
     </div>
   );

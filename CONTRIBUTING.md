@@ -9,11 +9,13 @@ Welcome! This guide will get you from zero to running tests locally in under 30 
 - [Detailed Setup](#detailed-setup)
 - [Running Tests](#running-tests)
 - [Writing Soroban Tests](#writing-soroban-tests)
+- [Reporting Issues and Triage](#reporting-issues-and-triage)
 - [Pause API Reference](#pause-api-reference)
 - [Security](#security)
 - [Common Issues](#common-issues)
 - [Testnet Setup](#testnet-setup)
 - [Development Workflow](#development-workflow)
+- [Code Review](#code-review)
 - [UI/UX: Disabled State Indicators](#uiux-disabled-state-indicators)
 - [UI/UX: Pause Stats Dashboard](#uiux-pause-stats-dashboard)
 - [UI/UX: Pause Error Message Hierarchy](#uiux-pause-error-message-hierarchy)
@@ -274,6 +276,49 @@ python3 satellite_monitor.py
 
 ---
 
+## Development Workflow
+
+### Branch Naming Convention
+
+Every branch you open a pull request from must follow this pattern:
+
+```
+<type>/<issue-number>-<short-description>
+```
+
+- `<type>` is one of the four prefixes below.
+- `<issue-number>` is the GitHub issue the branch resolves. It ties the PR to its issue and makes CI runs easy to filter.
+- `<short-description>` is a few lowercase words separated by hyphens.
+
+Only lowercase letters, digits, `.`, `_` and `-` are allowed after the prefix.
+
+| Prefix | Use it for | Example |
+|--------|------------|---------|
+| `feat/` | A new feature or user-visible capability | `feat/1543-retirement-certificate-qr` |
+| `fix/` | A bug fix | `fix/1622-marketplace-price-rounding` |
+| `chore/` | Tooling, CI, dependencies, refactors with no behaviour change | `chore/1580-bump-soroban-sdk` |
+| `docs/` | Documentation only | `docs/1698-branch-naming-convention` |
+
+If a branch resolves more than one issue, list all of them: `fix/1689-1702-structured-logging`.
+
+CI enforces the convention. The **Branch name** job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) checks the PR's source branch against:
+
+```
+^(feat|fix|chore|docs)/[a-z0-9][a-z0-9._-]*$
+```
+
+Branches created by Dependabot (`dependabot/...`) and Renovate (`renovate/...`) are exempt.
+
+If you've already pushed a branch with the wrong name, rename it and open a new PR:
+
+```bash
+git branch -m old-name fix/1234-short-description
+git push origin -u fix/1234-short-description
+git push origin --delete old-name
+```
+
+---
+
 ## Running Tests
 
 ### All Tests at Once
@@ -478,6 +523,51 @@ cargo test -- --nocapture
 
 ---
 
+## Reporting Issues and Triage
+
+### Opening an issue
+
+1. **Search first.** Check [open and closed issues](https://github.com/Carbon-Ledger-stellar/carbonledger/issues?q=is%3Aissue) for duplicates. If one exists, add your details there instead of opening a new issue.
+2. **Pick a template.** New issues must use one of the templates in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/):
+   - **Bug report**: something is broken or behaves differently from the docs.
+   - **Feature request**: new behaviour or an improvement to existing behaviour.
+   - **Documentation**: missing, wrong, or out-of-date docs.
+3. **Security vulnerabilities never go in a public issue.** Follow [SECURITY.md](SECURITY.md) instead.
+4. **Questions** about setup or usage go to [Troubleshooting](docs/TROUBLESHOOTING.md) first. If that doesn't answer it, open a Bug report or Documentation issue and say what you tried.
+
+### How issues are triaged
+
+Maintainers triage new issues at least once a week. Triage means:
+
+| Step | What happens | Labels used |
+|------|--------------|-------------|
+| 1. Validate | Confirm the report is complete and reproducible, or ask the reporter for missing details. Duplicates are closed with a link to the original. | `duplicate`, `invalid`, `question` |
+| 2. Classify | Set the type and the area of the codebase it touches. | Type: `bug`, `enhancement`, `documentation`, `security`. Area: `smart-contract`, `backend`, `frontend`, `oracle`, `indexer`, `devops`, `ci`, `api`, and so on |
+| 3. Prioritise | Decide urgency using the table below. | — |
+| 4. Open for contribution | Mark issues that outside contributors can pick up. | `good first issue`, `help wanted` |
+| 5. Close | Close issues that won't be worked on, with a short reason. | `wontfix` |
+
+**Priority guide**
+
+| Priority | Examples | Expected response |
+|----------|----------|-------------------|
+| Critical | Funds at risk, double-counted or reversible retirements, mainnet outage | Same day. Use SECURITY.md if exploitable. |
+| High | Broken core flow (mint, buy, retire) on testnet, CI broken on `main` | Within the week |
+| Normal | Bugs with a workaround, most features and docs | Next triage pass |
+| Low | Cosmetic issues, nice-to-haves | When capacity allows |
+
+### Picking up an issue
+
+- Comment on the issue to ask for it to be assigned to you before starting work, so two people don't build the same thing.
+- If you haven't opened a PR within 14 days of assignment, a maintainer may unassign the issue.
+- Reference the issue in your PR description with `Closes #<number>` so it closes when the PR merges.
+
+### Proposed-work backlog
+
+[docs/ISSUE_BACKLOG.md](docs/ISSUE_BACKLOG.md) is a catalogue of larger, pre-scoped pieces of work that haven't all been filed as GitHub issues yet. It's a source of ideas, not the issue tracker. Before starting anything from it, check whether a matching GitHub issue exists, and open one using a template if it doesn't.
+
+---
+
 ## Pause API Reference
 
 Reference for the contract pause/unpause endpoints. All endpoints are served by the backend at `http://localhost:3001` (or your deployed base URL).
@@ -626,3 +716,62 @@ Derived from the findings above; each should be filed and linked back to #1544:
 - [ ] **Surface purchase history** — link to purchase history from the confirmation screen (F5, S3).
 - [ ] **Fix mobile confirm button placement** — keep the confirm action visible without scrolling (F6, S3).
 - [ ] **Clarify credit vs. tonne units** — disambiguate the units label throughout the buy flow (F7, S3).
+
+---
+
+## Code Review
+
+Every change reaches `main` through a pull request and needs approval before merge. This section covers what reviewers expect, so your PR doesn't stall.
+
+### Required Approvals
+
+| Change touches | Approvals required | Who can approve |
+|----------------|--------------------|-----------------|
+| Docs, tests, frontend UI, or other low-risk code | **1** | Any maintainer |
+| Backend business logic, database migrations (`backend/prisma/`), oracle | **1** | A maintainer familiar with that area |
+| Soroban contracts (`contracts/`), auth/JWT, key management, payment or retirement flows | **2** | Maintainers, at least one with contract/security context |
+| CI/CD workflows (`.github/`), infrastructure (`infra/`), dependency major-version bumps | **2** | Maintainers, at least one DevOps reviewer |
+
+Further rules:
+
+- All required CI checks must pass before merge. An approval does not override a red check.
+- Any new commit that changes code after approval needs a fresh look from the approver. A rebase with no conflicts doesn't.
+- Authors cannot approve their own PRs.
+- A reviewer who selects **Request changes** blocks the merge until they re-review or a maintainer dismisses the review with a written reason.
+
+### What Reviewers Focus On
+
+Reviewers work through these areas in order. Check them yourself before you request review.
+
+1. **Correctness:** the change does what the linked issue asks, and edge cases are handled (empty inputs, zero/negative amounts, paused contract state).
+2. **Security:** no secrets in code or logs; inputs validated; `require_auth()` on every state-changing contract entrypoint; checked arithmetic on token and credit amounts; no new unauthenticated endpoints. See [SECURITY.md](SECURITY.md) and [Security Principles](docs/SECURITY_PRINCIPLES.md).
+3. **Tests:** new behavior has unit tests; bug fixes include a regression test; contract changes include adversarial tests where relevant ([Writing Soroban Tests](#writing-soroban-tests)); coverage does not drop.
+4. **Style & maintainability:** passes `cargo fmt`, `cargo clippy`, ESLint/Prettier and the Python linters; names are clear; no dead code or commented-out blocks; follows existing patterns in the module.
+5. **Docs & API:** public API, environment variables and OpenAPI specs are updated; user-facing changes mention docs updates in the PR description.
+6. **Scope:** the PR does one thing. Unrelated refactors go in separate PRs.
+
+### Expected Turnaround
+
+| Stage | Target |
+|-------|--------|
+| First review response | Within **2 business days** of the PR being opened (or marked ready for review) |
+| Re-review after you push changes | Within **1 business day** |
+| Security-sensitive PRs (2-approval rows above) | First response within **3 business days** |
+
+If you hear nothing within the target, post a polite reminder comment on the PR that mentions the assigned reviewer. If another business day passes, raise it with the maintainers on the project's discussion channel.
+
+PRs with no activity from the author for **14 days** after changes were requested are labelled `stale`. They are closed after another 7 days and can be reopened at any time.
+
+### How Reviewers Are Assigned
+
+1. **Draft first if unfinished.** Open the PR as a draft until CI is green and you have self-reviewed. Reviewers aren't assigned to drafts.
+2. **Mark ready for review.** Fill in the [PR template](.github/pull_request_template.md), including `Closes #<issue>`.
+3. **Assignment:** a maintainer triages new ready PRs each business day and assigns reviewers by the area the change touches (contracts, backend, frontend, oracle, DevOps/docs). If you know who owns the area, you can request them directly.
+4. **Second reviewer:** for 2-approval changes, the first reviewer adds the second reviewer once their own review is done.
+5. **Merging:** once the required approvals are in and CI is green, the last approving maintainer squash-merges the PR. Authors don't merge their own PRs.
+
+### Responding to Review
+
+- Reply to every comment, either by pushing a fix or by explaining why not. Let the reviewer resolve their own threads.
+- Push follow-up fixes as new commits during review so changes are easy to see. They are squashed on merge.
+- Re-request review with the 🔄 button once all comments are addressed.

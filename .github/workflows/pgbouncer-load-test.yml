@@ -45,7 +45,7 @@ jobs:
     name: Static pgbouncer.yaml validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Validate YAML parses and contains required resources
         run: |
@@ -150,7 +150,7 @@ jobs:
     needs: pgbouncer-manifest-check
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Pull images in parallel
         run: |

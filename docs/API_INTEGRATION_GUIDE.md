@@ -2,7 +2,8 @@
 
 > **Audience:** Third-party developers who want to integrate with the CarbonLedger API.  
 > **Base URL:** `https://api.carbonledger.com` (production) · `http://localhost:3000` (local dev)  
-> **API Prefix:** all routes start with `/api`
+> **API Prefix:** all routes start with `/api/v1` — the unversioned `/api/...` (v0) routes were removed when v1 launched; see [8. Migrating from v0 to v1](#8-migrating-from-v0-to-v1)  
+> **Runnable examples:** [`docs/examples/api-integration/`](examples/api-integration/README.md) (Node.js and Python)
 
 ---
 
@@ -22,29 +23,32 @@
    - [5.7 Verify a Serial Number](#57-verify-a-serial-number)
 6. [SDK Recommendations](#6-sdk-recommendations)
 7. [Troubleshooting](#7-troubleshooting)
+8. [Migrating from v0 to v1](#8-migrating-from-v0-to-v1)
 
 ---
 
 ## 1. Authentication
+
+> **Server-to-server read access?** Third-party integrations that only read project, credit-batch or certificate data can use an API key instead of a wallet JWT. See the [API Key Authentication guide](API_KEY_AUTHENTICATION.md).
 
 CarbonLedger uses **JWT Bearer tokens** issued after a [Stellar keypair](https://developers.stellar.org/docs/glossary/key-pair/) challenge-response handshake.  No password is involved — you prove ownership of a Stellar keypair by signing a server-issued nonce.
 
 ### 1.1 Auth Flow (3 steps)
 
 ```
-GET  /api/auth/challenge?publicKey=<STELLAR_PUBLIC_KEY>
+GET  /api/v1/auth/challenge?publicKey=<STELLAR_PUBLIC_KEY>
   → { nonce, expiresAt }
 
 Sign "carbonledger:<nonce>" with your Stellar secret key.
 
-POST /api/auth/verify
+POST /api/v1/auth/verify
   body: { publicKey, signature, nonce, role? }
-  → { access_token, refresh_token }
+  → { access_token }   (refresh token is set as an HTTP-only `refresh_token` cookie)
 
 Use: Authorization: Bearer <access_token>
 ```
 
-`access_token` expires in 15 minutes.  `refresh_token` is valid for 7 days.
+`access_token` expires in 15 minutes.  The refresh token is valid for 7 days. In v1 it is **not** returned in the response body: it is set as an HTTP-only `refresh_token` cookie scoped to `/api/v1/auth`. Browsers send it automatically; server-side clients must keep the `Set-Cookie` value and send it back as a `Cookie` header (or as `refreshToken` in the body) when calling `/api/v1/auth/refresh`.
 
 ### 1.2 Roles
 
@@ -70,7 +74,7 @@ async function login(secretKey) {
 
   // Step 1: Get challenge nonce
   const challengeRes = await fetch(
-    `${BASE_URL}/api/auth/challenge?publicKey=${publicKey}`
+    `${BASE_URL}/api/v1/auth/challenge?publicKey=${publicKey}`
   );
   if (!challengeRes.ok) throw new Error('Failed to get challenge');
   const { nonce } = await challengeRes.json();
@@ -81,24 +85,28 @@ async function login(secretKey) {
   const signature = keypair.sign(msgBuffer).toString('hex');
 
   // Step 3: Exchange for JWT
-  const authRes = await fetch(`${BASE_URL}/api/auth/verify`, {
+  const authRes = await fetch(`${BASE_URL}/api/v1/auth/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ publicKey, signature, nonce }),
   });
   if (!authRes.ok) throw new Error('Authentication failed');
-  return authRes.json(); // { access_token, refresh_token }
+  const { access_token } = await authRes.json();
+  // v1: the refresh token arrives as an HTTP-only cookie, not in the body.
+  const refreshCookie = (authRes.headers.getSetCookie?.() ?? [])
+    .find((c) => c.startsWith('refresh_token='))
+    ?.split(';')[0];
+  return { access_token, refreshCookie };
 }
 
-// Refresh an expired access token
-async function refreshToken(refreshToken) {
-  const res = await fetch(`${BASE_URL}/api/auth/refresh`, {
+// Refresh an expired access token (server-side: replay the cookie)
+async function refreshAccessToken(refreshCookie) {
+  const res = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
+    headers: { 'Content-Type': 'application/json', Cookie: refreshCookie },
   });
   if (!res.ok) throw new Error('Token refresh failed');
-  return res.json(); // { access_token, refresh_token }
+  return res.json(); // { access_token } — a rotated cookie is set again
 }
 ```
 
@@ -118,7 +126,7 @@ def login(secret_key: str) -> dict:
 
     # Step 1: Get challenge nonce
     resp = requests.get(
-        f"{BASE_URL}/api/auth/challenge",
+        f"{BASE_URL}/api/v1/auth/challenge",
         params={"publicKey": public_key},
     )
     resp.raise_for_status()
@@ -130,19 +138,23 @@ def login(secret_key: str) -> dict:
 
     # Step 3: Exchange for JWT
     auth_resp = requests.post(
-        f"{BASE_URL}/api/auth/verify",
+        f"{BASE_URL}/api/v1/auth/verify",
         json={"publicKey": public_key, "signature": signature, "nonce": nonce},
     )
     auth_resp.raise_for_status()
-    return auth_resp.json()  # { access_token, refresh_token }
+    # v1: the refresh token arrives as an HTTP-only cookie, not in the body.
+    return {
+        "access_token": auth_resp.json()["access_token"],
+        "refresh_token": auth_resp.cookies.get("refresh_token"),
+    }
 
-def refresh_token(refresh_token: str) -> dict:
+def refresh_access_token(refresh_token: str) -> dict:
     resp = requests.post(
-        f"{BASE_URL}/api/auth/refresh",
-        json={"refreshToken": refresh_token},
+        f"{BASE_URL}/api/v1/auth/refresh",
+        json={"refreshToken": refresh_token},  # or send it as the refresh_token cookie
     )
     resp.raise_for_status()
-    return resp.json()
+    return resp.json()  # { access_token }
 ```
 
 ---
@@ -153,14 +165,14 @@ def refresh_token(refresh_token: str) -> dict:
 PUBLIC_KEY="GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGP35PJLYOQ8RQEABKN1CK"
 
 # Step 1: Get challenge
-NONCE=$(curl -s "https://api.carbonledger.com/api/auth/challenge?publicKey=$PUBLIC_KEY" \
+NONCE=$(curl -s "https://api.carbonledger.com/api/v1/auth/challenge?publicKey=$PUBLIC_KEY" \
   | jq -r '.nonce')
 
 # Step 2: Sign (requires stellar-sign CLI or equivalent)
 SIGNATURE=$(stellar-sign "carbonledger:$NONCE" --secret-key "$SECRET_KEY")
 
-# Step 3: Exchange for JWT
-curl -X POST https://api.carbonledger.com/api/auth/verify \
+# Step 3: Exchange for JWT (the refresh token is saved to cookies.txt)
+curl -X POST https://api.carbonledger.com/api/v1/auth/verify -c cookies.txt \
   -H "Content-Type: application/json" \
   -d "{\"publicKey\":\"$PUBLIC_KEY\",\"signature\":\"$SIGNATURE\",\"nonce\":\"$NONCE\"}"
 ```
@@ -171,10 +183,10 @@ curl -X POST https://api.carbonledger.com/api/auth/verify \
 
 | Endpoint Group | Limit | Window |
 |----------------|-------|--------|
-| `POST /api/auth/verify` | **5 requests** | 60 seconds per IP |
-| `GET  /api/auth/challenge` | 10 requests | 60 seconds per IP |
-| `POST /api/auth/refresh` | 10 requests | 60 seconds per IP |
-| `POST /api/credits/retire` | 10 requests | 60 seconds per IP |
+| `POST /api/v1/auth/verify` | **5 requests** | 60 seconds per IP |
+| `GET  /api/v1/auth/challenge` | 10 requests | 60 seconds per IP |
+| `POST /api/v1/auth/refresh` | 10 requests | 60 seconds per IP |
+| `POST /api/v1/credits/retire` | 10 requests | 60 seconds per IP |
 | All other endpoints | 60 requests | 60 seconds per IP |
 
 When you exceed a limit you receive **HTTP 429 Too Many Requests**:
@@ -202,7 +214,7 @@ After **10 consecutive failed authentication attempts** on the same public key, 
 }
 ```
 
-Contact your CarbonLedger admin to unlock early: `POST /api/admin/accounts/:publicKey/unlock`.
+The lockout clears automatically after 30 minutes. There is no API endpoint to unlock an account early.
 
 ### Retry Strategy
 
@@ -230,7 +242,7 @@ All list endpoints use **cursor-based pagination** (recommended) or limit/offset
 ### Cursor-based (recommended)
 
 ```
-GET /api/projects?limit=20&cursor=<last_seen_id>
+GET /api/v1/projects?limit=20&cursor=<last_seen_id>
 ```
 
 Response includes a `nextCursor` field:
@@ -248,7 +260,7 @@ Pass `cursor=<nextCursor>` in the next request to fetch the following page.
 ### Offset-based
 
 ```
-GET /api/marketplace/listings?limit=20&offset=40
+GET /api/v1/marketplace/listings?limit=20&offset=40
 ```
 
 ### JavaScript Pagination Helper
@@ -258,7 +270,7 @@ async function* paginateProjects(accessToken, filters = {}) {
   let cursor = undefined;
   do {
     const params = new URLSearchParams({ limit: 20, ...filters, ...(cursor ? { cursor } : {}) });
-    const res = await fetch(`${BASE_URL}/api/projects?${params}`, {
+    const res = await fetch(`${BASE_URL}/api/v1/projects?${params}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const body = await res.json();
@@ -293,16 +305,99 @@ for await (const project of paginateProjects(token, { methodology: 'VCS', countr
 
 ### Error Response Shape
 
+All 4xx and 5xx responses follow the `ErrorResponse` schema defined in `openapi.yaml`:
+
 ```json
 {
-  "statusCode": 400,
-  "message": [
-    "serialEnd must be a positive integer string",
-    "Invalid serial range: serialEnd must be greater than serialStart"
-  ],
-  "error": "Bad Request"
+  "code": "INVALID_REQUEST",
+  "message": "Validation failed: serialEnd must be greater than serialStart.",
+  "details": {
+    "field": "serialEnd",
+    "issue": "must be strictly greater than serialStart"
+  }
 }
 ```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `code` | string | Machine-readable error code — branch on this value in client logic |
+| `message` | string | Human-readable description of the error |
+| `details` | object \| null | Optional structured context (offending field, retry hint, correlation ID, etc.) |
+
+#### 400 — Validation error example
+
+```json
+{
+  "code": "INVALID_REQUEST",
+  "message": "Validation failed: serialEnd must be a positive integer string.",
+  "details": {
+    "field": "serialEnd",
+    "issue": "must not contain decimal points or negative signs"
+  }
+}
+```
+
+#### 401 — Expired token example
+
+```json
+{
+  "code": "UNAUTHORIZED",
+  "message": "Bearer token is missing or has expired.",
+  "details": null
+}
+```
+
+#### 403 — Insufficient role example
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "You do not have permission to mint credits.",
+  "details": {
+    "requiredRole": "admin"
+  }
+}
+```
+
+#### 404 — Resource not found example
+
+```json
+{
+  "code": "NOT_FOUND",
+  "message": "Project proj-vcs-amazon-999 does not exist.",
+  "details": {
+    "resourceId": "proj-vcs-amazon-999"
+  }
+}
+```
+
+#### 429 — Rate limit exceeded example
+
+```json
+{
+  "code": "RATE_LIMIT_EXCEEDED",
+  "message": "Too many requests. Please retry after 47 seconds.",
+  "details": {
+    "retryAfterSeconds": 47
+  }
+}
+```
+
+Check the `Retry-After` response header as well — it contains the same value in seconds.
+
+#### 500 — Internal server error example
+
+```json
+{
+  "code": "INTERNAL_SERVER_ERROR",
+  "message": "An unexpected error occurred. Please try again later.",
+  "details": {
+    "correlationId": "corr_abc123xyz"
+  }
+}
+```
+
+Include the `correlationId` from `details` (or the `X-Correlation-Id` response header) when filing a support request.
 
 ### CarbonLedger Domain Error Codes
 
@@ -321,13 +416,16 @@ These appear in `4xx` responses when a business rule is violated:
 
 ### Python Error Handler
 
+The error handler below uses the `code`, `message`, and `details` fields from the `ErrorResponse` schema.
+
 ```python
 class CarbonLedgerError(Exception):
-    def __init__(self, status_code: int, message, error: str):
+    def __init__(self, status_code: int, code: str, message: str, details=None):
         self.status_code = status_code
-        self.message = message
-        self.error = error
-        super().__init__(f"[{status_code}] {error}: {message}")
+        self.code = code          # machine-readable, e.g. "NOT_FOUND"
+        self.message = message    # human-readable description
+        self.details = details    # optional structured context, may be None
+        super().__init__(f"[{status_code}] {code}: {message}")
 
 def api_request(method: str, path: str, token: str = None, **kwargs) -> dict:
     headers = kwargs.pop("headers", {})
@@ -336,8 +434,41 @@ def api_request(method: str, path: str, token: str = None, **kwargs) -> dict:
     resp = requests.request(method, f"{BASE_URL}{path}", headers=headers, **kwargs)
     if not resp.ok:
         body = resp.json()
-        raise CarbonLedgerError(resp.status_code, body.get("message"), body.get("error", ""))
+        raise CarbonLedgerError(
+            resp.status_code,
+            body.get("code", "UNKNOWN_ERROR"),
+            body.get("message", "An unexpected error occurred."),
+            body.get("details"),
+        )
     return resp.json()
+```
+
+#### JavaScript equivalent
+
+```javascript
+async function apiRequest(method, path, token = null, body = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const err = await res.json();
+    // err.code    — machine-readable, e.g. "RATE_LIMIT_EXCEEDED"
+    // err.message — human-readable description
+    // err.details — optional context object (may be null)
+    const error = new Error(err.message ?? 'Request failed');
+    error.code = err.code;
+    error.details = err.details ?? null;
+    error.status = res.status;
+    throw error;
+  }
+  return res.json();
+}
 ```
 
 ---
@@ -348,13 +479,13 @@ def api_request(method: str, path: str, token: str = None, **kwargs) -> dict:
 
 Returns full project details including methodology, status, and credit issuance totals.
 
-**Endpoint:** `GET /api/projects/:id` (public — no auth required)
+**Endpoint:** `GET /api/v1/projects/:id` (public — no auth required)
 
 #### JavaScript
 
 ```javascript
 async function getProject(projectId) {
-  const res = await fetch(`${BASE_URL}/api/projects/${projectId}`);
+  const res = await fetch(`${BASE_URL}/api/v1/projects/${projectId}`);
   if (!res.ok) throw new Error(`Project ${projectId} not found`);
   return res.json();
 }
@@ -367,7 +498,7 @@ console.log(project.name, project.status, project.totalCreditsIssued);
 
 ```python
 def get_project(project_id: str) -> dict:
-    return api_request("GET", f"/api/projects/{project_id}")
+    return api_request("GET", f"/api/v1/projects/{project_id}")
 
 project = get_project("proj-vcs-amazon-001")
 print(project["name"], project["status"], project["totalCreditsIssued"])
@@ -376,7 +507,7 @@ print(project["name"], project["status"], project["totalCreditsIssued"])
 #### cURL
 
 ```bash
-curl https://api.carbonledger.com/api/projects/proj-vcs-amazon-001
+curl https://api.carbonledger.com/api/v1/projects/proj-vcs-amazon-001
 ```
 
 ---
@@ -385,13 +516,13 @@ curl https://api.carbonledger.com/api/projects/proj-vcs-amazon-001
 
 Retrieve a specific credit batch and inspect how many tonnes are still active.
 
-**Endpoint:** `GET /api/credits/batch/:id` (public)
+**Endpoint:** `GET /api/v1/credits/batch/:id` (public)
 
 #### JavaScript
 
 ```javascript
 async function checkBatchAvailability(batchId) {
-  const res = await fetch(`${BASE_URL}/api/credits/batch/${batchId}`);
+  const res = await fetch(`${BASE_URL}/api/v1/credits/batch/${batchId}`);
   if (!res.ok) throw new Error(`Batch ${batchId} not found`);
   const batch = await res.json();
 
@@ -411,7 +542,7 @@ if (isAvailable) {
 
 ```python
 def check_batch(batch_id: str) -> dict:
-    batch = api_request("GET", f"/api/credits/batch/{batch_id}")
+    batch = api_request("GET", f"/api/v1/credits/batch/{batch_id}")
     batch["isAvailable"] = batch["status"] != "FullyRetired"
     return batch
 
@@ -423,7 +554,7 @@ if batch["isAvailable"]:
 #### cURL
 
 ```bash
-curl https://api.carbonledger.com/api/credits/batch/batch-vcs-001
+curl https://api.carbonledger.com/api/v1/credits/batch/batch-vcs-001
 ```
 
 ---
@@ -432,7 +563,7 @@ curl https://api.carbonledger.com/api/credits/batch/batch-vcs-001
 
 Mint a new credit batch for a verified project.  Requires `admin` role.
 
-**Endpoint:** `POST /api/credits/mint`
+**Endpoint:** `POST /api/v1/credits/mint`
 
 > **Note:** `serialStart` and `serialEnd` must be positive integer strings with no decimal point.  
 > `serialEnd` must be strictly greater than `serialStart` and ≤ `18446744073709551615` (u64 max).
@@ -441,7 +572,7 @@ Mint a new credit batch for a verified project.  Requires `admin` role.
 
 ```javascript
 async function mintCredits(accessToken, batchData) {
-  const res = await fetch(`${BASE_URL}/api/credits/mint`, {
+  const res = await fetch(`${BASE_URL}/api/v1/credits/mint`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -472,7 +603,7 @@ console.log('Minted:', batch.batchId);
 
 ```python
 def mint_credits(token: str, batch_data: dict) -> dict:
-    return api_request("POST", "/api/credits/mint", token=token, json=batch_data)
+    return api_request("POST", "/api/v1/credits/mint", token=token, json=batch_data)
 
 batch = mint_credits(token, {
     "batchId": "batch-vcs-amazon-2023-001",
@@ -489,7 +620,7 @@ print("Minted:", batch["batchId"])
 #### cURL
 
 ```bash
-curl -X POST https://api.carbonledger.com/api/credits/mint \
+curl -X POST https://api.carbonledger.com/api/v1/credits/mint \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -509,7 +640,7 @@ curl -X POST https://api.carbonledger.com/api/credits/mint \
 
 Permanently retire credits on-chain.  Retirement is **irreversible**.  Requires `corporation` or `admin` role.
 
-**Endpoint:** `POST /api/credits/retire`
+**Endpoint:** `POST /api/v1/credits/retire`
 
 > The `holderPublicKey` in the body is **overridden** by the authenticated user's public key — you cannot retire credits on behalf of another user.
 
@@ -517,7 +648,7 @@ Permanently retire credits on-chain.  Retirement is **irreversible**.  Requires 
 
 ```javascript
 async function retireCredits(accessToken, retireData) {
-  const res = await fetch(`${BASE_URL}/api/credits/retire`, {
+  const res = await fetch(`${BASE_URL}/api/v1/credits/retire`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -552,7 +683,7 @@ console.log('Certificate URL:', retirement.certificateUrl);
 
 ```python
 def retire_credits(token: str, retire_data: dict) -> dict:
-    return api_request("POST", "/api/credits/retire", token=token, json=retire_data)
+    return api_request("POST", "/api/v1/credits/retire", token=token, json=retire_data)
 
 retirement = retire_credits(token, {
     "batchId": "batch-vcs-amazon-2023-001",
@@ -567,7 +698,7 @@ print("Certificate URL:", retirement.get("certificateUrl"))
 #### cURL
 
 ```bash
-curl -X POST https://api.carbonledger.com/api/credits/retire \
+curl -X POST https://api.carbonledger.com/api/v1/credits/retire \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -585,13 +716,13 @@ curl -X POST https://api.carbonledger.com/api/credits/retire \
 
 Retrieve an existing retirement record by its ID.  Requires authentication (the retirement must belong to the requesting user, or the user must be an admin).
 
-**Endpoint:** `GET /api/retirements/:id`
+**Endpoint:** `GET /api/v1/retirements/:id`
 
 #### JavaScript
 
 ```javascript
 async function getRetirement(accessToken, retirementId) {
-  const res = await fetch(`${BASE_URL}/api/retirements/${retirementId}`, {
+  const res = await fetch(`${BASE_URL}/api/v1/retirements/${retirementId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (res.status === 403) throw new Error('Access denied — not your retirement');
@@ -609,7 +740,7 @@ console.log('On-chain tx:', cert.txHash);
 
 ```python
 def get_retirement(token: str, retirement_id: str) -> dict:
-    return api_request("GET", f"/api/retirements/{retirement_id}", token=token)
+    return api_request("GET", f"/api/v1/retirements/{retirement_id}", token=token)
 
 cert = get_retirement(token, "ret-batch-vcs-amazon-2023-001-1693000000000")
 print("Beneficiary:", cert["beneficiary"])
@@ -619,14 +750,14 @@ print("TX Hash:", cert["txHash"])
 #### cURL
 
 ```bash
-curl https://api.carbonledger.com/api/retirements/ret-batch-vcs-001-1693000000000 \
+curl https://api.carbonledger.com/api/v1/retirements/ret-batch-vcs-001-1693000000000 \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 Also verify a retirement certificate's IPFS integrity:
 
 ```bash
-curl -X POST https://api.carbonledger.com/api/retirements/verify-integrity \
+curl -X POST https://api.carbonledger.com/api/v1/retirements/verify-integrity \
   -H "Content-Type: application/json" \
   -d '{"retirementId":"ret-001","content":"{\"amount\":500,...}"}'
 ```
@@ -637,7 +768,7 @@ curl -X POST https://api.carbonledger.com/api/retirements/verify-integrity \
 
 List active credit offerings.  **No authentication required.**
 
-**Endpoint:** `GET /api/marketplace/listings`
+**Endpoint:** `GET /api/v1/marketplace/listings`
 
 | Query param | Type | Description |
 |-------------|------|-------------|
@@ -654,7 +785,7 @@ async function getListings(filters = {}) {
   const params = new URLSearchParams(
     Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined))
   );
-  const res = await fetch(`${BASE_URL}/api/marketplace/listings?${params}`);
+  const res = await fetch(`${BASE_URL}/api/v1/marketplace/listings?${params}`);
   return res.json();
 }
 
@@ -673,7 +804,7 @@ def get_listings(methodology=None, country=None, vintage=None, limit=20, offset=
         "methodology": methodology, "country": country,
         "vintage": vintage, "limit": limit, "offset": offset,
     }.items() if v is not None}
-    return api_request("GET", "/api/marketplace/listings", params=params)
+    return api_request("GET", "/api/v1/marketplace/listings", params=params)
 
 result = get_listings(methodology="VCS", country="BR", vintage=2023)
 for listing in result.get("data", []):
@@ -683,7 +814,7 @@ for listing in result.get("data", []):
 #### cURL
 
 ```bash
-curl "https://api.carbonledger.com/api/marketplace/listings?methodology=VCS&country=BR&vintage=2023&limit=10"
+curl "https://api.carbonledger.com/api/v1/marketplace/listings?methodology=VCS&country=BR&vintage=2023&limit=10"
 ```
 
 ---
@@ -692,13 +823,13 @@ curl "https://api.carbonledger.com/api/marketplace/listings?methodology=VCS&coun
 
 Look up any serial number to see its full provenance — which batch it belongs to and whether it has been retired.
 
-**Endpoint:** `GET /api/credits/lookup/:serial` (public)
+**Endpoint:** `GET /api/v1/credits/lookup/:serial` (public)
 
 #### JavaScript
 
 ```javascript
 async function lookupSerial(serial) {
-  const res = await fetch(`${BASE_URL}/api/credits/lookup/${serial}`);
+  const res = await fetch(`${BASE_URL}/api/v1/credits/lookup/${serial}`);
   if (res.status === 404) return { found: false };
   const record = await res.json();
   const isRetired = 'retirementId' in record;
@@ -716,7 +847,7 @@ else console.log('Active in batch:', record.batchId);
 ```python
 def lookup_serial(serial: str) -> dict:
     try:
-        record = api_request("GET", f"/api/credits/lookup/{serial}")
+        record = api_request("GET", f"/api/v1/credits/lookup/{serial}")
         return {"found": True, "isRetired": "retirementId" in record, "record": record}
     except CarbonLedgerError as e:
         if e.status_code == 404:
@@ -731,7 +862,7 @@ if info["found"] and info["isRetired"]:
 #### cURL
 
 ```bash
-curl https://api.carbonledger.com/api/credits/lookup/42
+curl https://api.carbonledger.com/api/v1/credits/lookup/42
 ```
 
 ---
@@ -744,7 +875,7 @@ curl https://api.carbonledger.com/api/credits/lookup/42
 | Python | [`stellar-sdk`](https://pypi.org/project/stellar-sdk/) | `pip install stellar-sdk` |
 | Rust | [`stellar-base`](https://crates.io/crates/stellar-base) | For contract-level integrations |
 
-No official CarbonLedger SDK exists yet.  The patterns in this guide are the canonical integration approach.  A thin wrapper around `fetch`/`requests` is sufficient for most use cases.
+Runnable versions of the examples in this guide live in [`docs/examples/api-integration/`](examples/api-integration/README.md). No official CarbonLedger SDK exists yet.  The patterns in this guide are the canonical integration approach.  A thin wrapper around `fetch`/`requests` is sufficient for most use cases.
 
 ---
 
@@ -762,7 +893,7 @@ The nonce is single-use and expires after **5 minutes**.  Request a fresh nonce 
 
 ### `401 Account temporarily locked`
 
-More than 10 consecutive failed login attempts triggered a 30-minute lockout.  Wait 30 minutes, or ask an admin to call `POST /api/admin/accounts/:publicKey/unlock`.
+More than 10 consecutive failed login attempts triggered a 30-minute lockout.  Wait 30 minutes for it to clear.
 
 ### `400 Invalid serial range`
 
@@ -791,6 +922,47 @@ Every response includes an `X-Correlation-Id` header.  Include it when filing su
 const res = await fetch(url, options);
 const correlationId = res.headers.get('X-Correlation-Id');
 ```
+
+---
+
+## 8. Migrating from v0 to v1
+
+When v1 launched, the API moved behind a version segment and the old
+unversioned ("v0") routes were **removed**. They now return `404 Not Found`,
+not a redirect. Versioning follows the
+[API Versioning & Deprecation Policy](api-versioning.md).
+
+### Breaking changes
+
+<!-- docs-check:legacy-paths -->
+| Area | v0 (removed) | v1 (current) | What to change |
+|------|--------------|--------------|----------------|
+| Route prefix | `/api/<resource>` (e.g. `/api/credits/retire`) | `/api/v1/<resource>` (e.g. `/api/v1/credits/retire`) | Prefix every path with `/api/v1`. Set your base URL to `https://api.carbonledger.com/api/v1` so every call picks it up. |
+| Login response | `POST /api/auth/verify` → `{ access_token, refresh_token }` | `POST /api/v1/auth/verify` → `{ access_token }` plus a `Set-Cookie: refresh_token=…` header | Read the refresh token from the cookie (HTTP-only, `Path=/api/v1/auth`). Browsers handle this automatically. |
+| Refresh response | `POST /api/auth/refresh` → `{ access_token, refresh_token }` | `POST /api/v1/auth/refresh` → `{ access_token }` and a rotated cookie | Send the token as the `refresh_token` cookie, or as `refreshToken` in the JSON body. Store the rotated cookie from each response. |
+| Cookie scope | n/a | Refresh cookie is only sent to `/api/v1/auth/*` | Don't proxy auth calls through a different path prefix, or the cookie won't be sent and refresh will return `401`. |
+| Account unlock | `POST /api/admin/accounts/:publicKey/unlock` (documented in earlier versions of this guide) | Not available | Lockouts clear automatically after 30 minutes. |
+<!-- /docs-check:legacy-paths -->
+
+### Non-breaking in v1
+
+- Request and response bodies for projects, credits, retirements and
+  marketplace endpoints are unchanged apart from the path.
+- Every response carries an `X-API-Version: 1` header.
+- You can also send `Accept-Version: 1`. Omitting it routes to the current
+  stable version.
+- `/api/v2/...` routes exist for `projects`, `credits` and `marketplace`. v1
+  remains the stable, documented version for integrators.
+
+### Migration checklist
+
+1. Search your code for `/api/` paths without a version segment and add `/v1`.
+2. Stop reading `refresh_token` from the login and refresh JSON bodies. Keep
+   the cookie instead.
+3. Point the health check / smoke test at a v1 endpoint, e.g.
+   `GET /api/v1/marketplace/listings?limit=1`.
+4. Run the [runnable examples](examples/api-integration/README.md) against
+   your environment to confirm connectivity.
 
 ---
 

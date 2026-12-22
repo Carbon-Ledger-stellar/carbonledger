@@ -8,23 +8,26 @@ on:
   schedule:
     - cron: '0 3 * * 1'
 
-permissions:
-  contents: read
-  security-events: write
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
 
 jobs:
   scan-backend:
     name: Scan backend image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Build backend image
         run: docker build -t app-backend:${{ github.sha }} ./backend
 
       - name: Run Trivy on backend image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: app-backend:${{ github.sha }}
           format: sarif
@@ -34,7 +37,7 @@ jobs:
 
       - name: Upload backend results
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           sarif_file: trivy-backend.sarif
           category: trivy-backend
@@ -42,15 +45,18 @@ jobs:
   scan-frontend:
     name: Scan frontend image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Build frontend image
         run: docker build -t app-frontend:${{ github.sha }} ./frontend
 
       - name: Run Trivy on frontend image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: app-frontend:${{ github.sha }}
           format: sarif
@@ -60,7 +66,7 @@ jobs:
 
       - name: Upload frontend results
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           sarif_file: trivy-frontend.sarif
           category: trivy-frontend
@@ -68,15 +74,18 @@ jobs:
   scan-oracle:
     name: Scan oracle image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Build oracle image
         run: docker build -t app-oracle:${{ github.sha }} ./oracle
 
       - name: Run Trivy on oracle image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: app-oracle:${{ github.sha }}
           format: sarif
@@ -86,7 +95,7 @@ jobs:
 
       - name: Upload oracle results
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           sarif_file: trivy-oracle.sarif
           category: trivy-oracle

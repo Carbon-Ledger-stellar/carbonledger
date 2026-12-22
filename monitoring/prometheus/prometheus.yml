@@ -1,0 +1,25 @@
+# Prometheus configuration for docker-compose (docker-compose.monitoring.yml).
+# The Kubernetes configuration lives in deploy/kubernetes/prometheus.yaml.
+#
+# Retention is set with command-line flags, not here (#1806):
+#   --storage.tsdb.retention.time=15d
+#   --storage.tsdb.retention.size=40GB
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+  external_labels:
+    cluster: docker-compose
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+  - /etc/prometheus/alerts/*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:3001"]

@@ -149,7 +149,7 @@
     },
     {
       "question": "q12", "option": "single_marketplace_admin", "share_at_least": 0.25, "priority": "medium",
-      "recommendation": "Move pause/unpause authority to a multi-signature or role-based model on the marketplace (see the 2-of-3 multi-sig proposal in docs/ISSUES.md)."
+      "recommendation": "Move pause/unpause authority to a multi-signature or role-based model on the marketplace (see the 2-of-3 multi-sig proposal in docs/ISSUE_BACKLOG.md)."
     },
     {
       "question": "q6", "metric": "mean", "below": 3.0, "priority": "medium",

@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Delete, Body, Param, Query, Req,
-  UseGuards, HttpCode, HttpStatus, BadRequestException, UnauthorizedException,
+  UseGuards, HttpCode, HttpStatus, BadRequestException, ForbiddenException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
 import { Roles } from '../auth/decorators';
@@ -172,7 +172,7 @@ export class AdminController {
   @CheckPolicies((ability) => ability.can('update', 'all'))
   async pause(@Body() dto: AdminPauseDto, @Req() req: any) {
     if (!req.user || req.user.role !== 'admin') {
-      throw new UnauthorizedException('Admin role required');
+      throw new ForbiddenException('Admin role required');
     }
     const contract = parsePausableContract(dto?.contract ?? 'carbon_credit');
     return this.pauseService.pause(contract, req.user.publicKey, dto?.untilTimestamp, dto?.reason);
@@ -191,7 +191,7 @@ export class AdminController {
   @CheckPolicies((ability) => ability.can('update', 'all'))
   async unpause(@Body() dto: AdminUnpauseDto, @Req() req: any) {
     if (!req.user || req.user.role !== 'admin') {
-      throw new UnauthorizedException('Admin role required');
+      throw new ForbiddenException('Admin role required');
     }
     const contract = parsePausableContract(dto?.contract ?? 'carbon_credit');
     return this.pauseService.unpause(contract, req.user.publicKey, dto?.reason);

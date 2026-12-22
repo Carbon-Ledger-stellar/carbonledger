@@ -38,20 +38,29 @@ export interface OnboardingFlowProps {
   onSkip?: () => void;
 }
 
-const ROLE_CONFIG: Record<UserRole, { label: string; icon: string; description: string }> = {
+/**
+ * Role illustrations are abstract, culturally neutral glyphs drawn with the
+ * design-system accent colour. They intentionally avoid depicting people,
+ * skin tones, clothing or region-specific symbols so the onboarding flow
+ * represents every user equally.
+ */
+const ROLE_ILLUSTRATIONS: Record<UserRole, string> = {
+  buyer: `<svg viewBox="0 0 48 48" role="presentation" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="14" width="32" height="24" rx="4"/><path d="M18 14v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3"/><path d="M8 24h32"/></svg>`,
+  developer: `<svg viewBox="0 0 48 48" role="presentation" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 40V22"/><path d="M24 22c0-7 5-12 12-12 0 7-5 12-12 12Z"/><path d="M24 28c0-5-4-9-9-9 0 5 4 9 9 9Z"/><path d="M16 40h16"/></svg>`,
+  verifier: `<svg viewBox="0 0 48 48" role="presentation" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6l14 5v11c0 9-6 16-14 20-8-4-14-11-14-20V11l14-5Z"/><path d="M17 24l5 5 9-10"/></svg>`,
+};
+
+const ROLE_CONFIG: Record<UserRole, { label: string; description: string }> = {
   buyer: {
     label: "Buyer",
-    icon: "💼",
     description: "Purchase and retire verified carbon credits on behalf of your organisation.",
   },
   developer: {
     label: "Project Developer",
-    icon: "🌱",
     description: "Register, monitor and mint carbon credits from your sustainability project.",
   },
   verifier: {
     label: "Verifier",
-    icon: "✅",
     description: "Audit and certify projects to ensure they meet registry standards.",
   },
 };
@@ -128,7 +137,8 @@ const styles = `
   .onboarding-flow__role { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.5rem; border: 2px solid var(--onboarding-border); border-radius: 0.75rem; padding: 1.1rem 0.75rem; cursor: pointer; transition: border-color 200ms, background 200ms; }
   .onboarding-flow__role:has(input:checked) { border-color: var(--onboarding-accent); background: color-mix(in srgb, var(--onboarding-accent) 8%, var(--onboarding-surface)); }
   .onboarding-flow__role input { position: absolute; opacity: 0; pointer-events: none; }
-  .onboarding-flow__role-icon { font-size: 2rem; line-height: 1; }
+  .onboarding-flow__role-icon { display: grid; place-items: center; width: 3rem; height: 3rem; color: var(--onboarding-accent-dark); }
+  .onboarding-flow__role-icon svg { width: 100%; height: 100%; }
   .onboarding-flow__role-label { font-weight: 700; font-size: 0.9rem; }
   .onboarding-flow__role-desc { color: var(--onboarding-muted); font-size: 0.78rem; line-height: 1.45; }  .onboarding-flow__error { color: #b91c1c; font-size: 0.875rem; margin: 0.65rem 0 0; }
   .onboarding-flow__actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-top: 1px solid var(--onboarding-border); padding: 1rem 1.5rem; }
@@ -274,7 +284,11 @@ export default function OnboardingFlow({
                               checked={role === r}
                               onChange={() => setRole(r)}
                             />
-                            <span className="onboarding-flow__role-icon" aria-hidden="true">{cfg.icon}</span>
+                            <span
+                              className="onboarding-flow__role-icon"
+                              aria-hidden="true"
+                              dangerouslySetInnerHTML={{ __html: ROLE_ILLUSTRATIONS[r] }}
+                            />
                             <span className="onboarding-flow__role-label">{cfg.label}</span>
                             <span className="onboarding-flow__role-desc">{cfg.description}</span>
                           </label>
@@ -286,14 +300,14 @@ export default function OnboardingFlow({
                 {/* Step 1 — Connect Wallet */}
                 {currentStep === 1 && <><h2>Connect your wallet</h2><p>Use your Stellar wallet to securely own and retire verified credits.</p>{walletAddress ? <div className="onboarding-flow__wallet" aria-label="Connected wallet">Connected: {walletAddress}</div> : <button className="onboarding-flow__next" type="button" onClick={onConnectWallet}>Connect Wallet</button>}</>}
                 {/* Step 2 — Create Profile */}
-                {currentStep === 2 && <><h2>Create your profile</h2><p>Tell us who should appear on your retirement certificate.</p><div className="onboarding-flow__field"><label htmlFor="onboarding-name">Name</label><input id="onboarding-name" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} autoComplete="name" /></div><div className="onboarding-flow__field"><label htmlFor="onboarding-email">Email (optional)</label><input id="onboarding-email" type="email" value={profile.email} onChange={(event) => setProfile({ ...profile, email: event.target.value })} autoComplete="email" /></div></>}
+                {currentStep === 2 && <><h2>Create your profile</h2><p>Tell us who should appear on your retirement certificate.</p><div className="onboarding-flow__field"><label htmlFor="onboarding-name">Name</label><input id="onboarding-name" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} autoComplete="name" aria-invalid={error ? "true" : undefined} aria-describedby={error ? "onboarding-error" : undefined} /></div><div className="onboarding-flow__field"><label htmlFor="onboarding-email">Email (optional)</label><input id="onboarding-email" type="email" value={profile.email} onChange={(event) => setProfile({ ...profile, email: event.target.value })} autoComplete="email" /></div></>}
                 {/* Step 3 — Browse Projects */}
                 {currentStep === 3 && <><h2>Browse verified projects</h2><p>Choose a project with a story you want to support.</p><div className="onboarding-flow__projects">{projects.map((project) => <label className="onboarding-flow__project" key={project.id}><input type="radio" name="onboarding-project" value={project.id} checked={projectId === project.id} onChange={() => setProjectId(project.id)} /><span className="onboarding-flow__project-copy"><strong>{project.name}</strong><small>{project.location ?? "Verified project"}{project.availableCredits ? ` · ${project.availableCredits.toLocaleString()} credits available` : ""}</small></span></label>)}</div></>}
                 {/* Step 4 — Buy Credit */}
-                {currentStep === 4 && <><h2>Buy your first credit</h2><p>Credits represent one tonne of verified carbon dioxide equivalent.</p><div className="onboarding-flow__field"><label htmlFor="onboarding-amount">Credit amount</label><input id="onboarding-amount" type="number" min="1" step="1" value={creditAmount} onChange={(event) => setCreditAmount(Number(event.target.value))} /></div></>}
+                {currentStep === 4 && <><h2>Buy your first credit</h2><p>Credits represent one tonne of verified carbon dioxide equivalent.</p><div className="onboarding-flow__field"><label htmlFor="onboarding-amount">Credit amount</label><input id="onboarding-amount" type="number" min="1" step="1" value={creditAmount} onChange={(event) => setCreditAmount(Number(event.target.value))} aria-invalid={error ? "true" : undefined} aria-describedby={error ? "onboarding-error" : undefined} /></div></>}
                 {/* Step 5 — Retire */}
-                {currentStep === 5 && <><h2>Retire and get your certificate</h2><p>Retirement permanently removes credits from circulation and creates a verifiable certificate.</p><div className="onboarding-flow__field"><label htmlFor="onboarding-reason">Retirement reason</label><input id="onboarding-reason" value={retirementReason} onChange={(event) => setRetirementReason(event.target.value)} placeholder="e.g. 2026 sustainability commitment" /></div></>}
-                {error && <p className="onboarding-flow__error" role="alert">{error}</p>}
+                {currentStep === 5 && <><h2>Retire and get your certificate</h2><p>Retirement permanently removes credits from circulation and creates a verifiable certificate.</p><div className="onboarding-flow__field"><label htmlFor="onboarding-reason">Retirement reason</label><input id="onboarding-reason" value={retirementReason} onChange={(event) => setRetirementReason(event.target.value)} placeholder="e.g. 2026 sustainability commitment" aria-invalid={error ? "true" : undefined} aria-describedby={error ? "onboarding-error" : undefined} /></div></>}
+                {error && <p id="onboarding-error" className="onboarding-flow__error" role="alert">{error}</p>}
               </div>
             )}
           </main>

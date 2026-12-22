@@ -2,6 +2,7 @@
 
 import { ButtonHTMLAttributes, forwardRef } from "react";
 import { colors, borderRadius, spacing, typography } from "../styles/design-system";
+import LoadingSpinner from "./LoadingSpinner";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -154,7 +155,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       >
         {loading ? (
           <>
-            <span style={spinnerStyle} aria-hidden="true" />
+            <LoadingSpinner loading />
             <span>{children}</span>
           </>
         ) : (

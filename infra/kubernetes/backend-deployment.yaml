@@ -1,0 +1,101 @@
+# Kubernetes deployment for the NestJS backend.
+#
+# Graceful termination (issue #1695):
+#   - On SIGTERM the process stops accepting connections, serves in-flight
+#     requests for up to 30 s (SHUTDOWN_DRAIN_TIMEOUT_MS), then closes Prisma
+#     and Redis connections and exits.
+#   - The readiness probe fails as soon as the drain starts, so the pod is
+#     removed from the Service endpoints while requests finish.
+#   - terminationGracePeriodSeconds is 35 s: 30 s drain window plus teardown
+#     time. Do not lower it below the drain timeout.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carbonledger-backend
+  labels:
+    app.kubernetes.io/name: carbonledger-backend
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: carbonledger
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: carbonledger-backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: carbonledger-backend
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: carbonledger
+    spec:
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: backend
+          # Pin/replace via kustomize or your CD pipeline (image is not env-expandable here).
+          image: ghcr.io/carbon-ledger-stellar/carbonledger/backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          envFrom:
+            - secretRef:
+                name: carbonledger-backend-env
+          env:
+            - name: PORT
+              value: "3001"
+            # Drain window must stay below terminationGracePeriodSeconds (35).
+            - name: SHUTDOWN_DRAIN_TIMEOUT_MS
+              value: "30000"
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Give the Service/endpoints controller a moment to deregister the
+          # pod before SIGTERM is delivered, so no new request arrives late.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: 750m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: carbonledger-backend
+  labels:
+    app.kubernetes.io/name: carbonledger-backend
+    app.kubernetes.io/part-of: carbonledger
+spec:
+  selector:
+    app.kubernetes.io/name: carbonledger-backend
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

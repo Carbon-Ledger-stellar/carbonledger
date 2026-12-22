@@ -10,8 +10,9 @@ These runbooks apply to a Linux host with Docker Compose v2, access to the targe
 | --- | ---: | --- | --- |
 | Initial deployment | 30-45 minutes | Planned startup window | [Initial deployment](#initial-deployment) |
 | Rolling update | 10-20 minutes | None when health gates pass | [Rolling update](#rolling-update) |
-| Rollback | 5-15 minutes | None to brief degraded capacity | [Rollback](#rollback) |
+| Rollback | 1-45 minutes per component (see [table](#rollback)) | None to brief write freeze | [Rollback](#rollback) |
 | Disaster recovery | 45-120 minutes | Until restore and verification complete | [Disaster recovery](#disaster-recovery) |
+| Stale Stellar sequence number (`tx_bad_seq`) | 10-30 minutes | On-chain writes from the affected account fail until resolved; reads unaffected | [Stale Stellar sequence number](#stale-stellar-sequence-number-tx_bad_seq) |
 
 Estimates exclude DNS propagation, contract deployment, backup transfer, and time spent waiting for an incident approval.
 
@@ -178,46 +179,208 @@ Check error rate, latency, database pool usage, Redis connectivity, oracle fresh
 
 ## Rollback
 
-**Estimated time:** 5-15 minutes  
+**Estimated time:** 1-45 minutes, depending on the component (see table)  
 **Use for:** failed health checks, elevated error rates, incompatible behavior, or a release owner decision.
 
-### 1. Declare and preserve evidence
+Roll back only the components the failed release changed. Work in this order: **contracts → backend → database → frontend**. This order stops on-chain damage first, then off-chain writes. The frontend goes last because an older frontend against a newer API is usually safe; the reverse often is not.
+
+| Component | Procedure | Estimated time | User impact during rollback |
+| --- | --- | ---: | --- |
+| Contract canary traffic | [R1](#r1-contracts) set `trafficPct` to `0` | < 2 min | None |
+| Contract (in-place WASM) | [R1](#r1-contracts) `upgrade_contract` with the previous WASM hash | 10-20 min | Writes to that contract fail until done |
+| Contract (re-point to previous contract ID) | [R1](#r1-contracts) restore previous `CARBON_*_CONTRACT_ID` | 15-30 min | Writes fail until backend and oracles restart |
+| Backend, Kubernetes | [R2](#r2-backend) `scripts/rollback.sh` | 2-5 min | None; stable pods keep serving |
+| Backend, Docker Compose | [R2](#r2-backend) recreate with the previous image | 5-10 min | Brief reduced capacity |
+| Database migration revert | [R3](#r3-database-migration-revert) | 15-45 min | Write freeze for the affected tables |
+| Database restore from backup | [Disaster Recovery](#disaster-recovery) | 45-120 min | Full outage, data loss back to backup point |
+| Frontend, Kubernetes | [R4](#r4-frontend) `kubectl rollout undo` | 2-5 min | None |
+| Frontend, Docker Compose | [R4](#r4-frontend) recreate with the previous image | 3-5 min | Brief reduced capacity |
+
+Times assume the previous image digest, WASM hash and contract IDs are already recorded in the deployment ticket, and that the backup check in R0 passes. Add 10-15 minutes if they have to be looked up.
+
+### R0. Declare and preserve evidence (all components, 2-3 min)
 
 Stop promotion, record the first failing timestamp, and save logs and container/image information before removing anything:
 
 ```bash
 export COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+export TS=$(date -u +%Y%m%dT%H%M%SZ)
 $COMPOSE ps -a
-$COMPOSE logs --since=30m backend frontend oracle_verification oracle_price oracle_satellite > rollback-logs-$(date -u +%Y%m%dT%H%M%SZ).txt
-docker image ls --digests | tee rollback-images.txt
+$COMPOSE logs --since=30m backend frontend oracle_verification oracle_price oracle_satellite > rollback-logs-$TS.txt
+docker image ls --digests | tee rollback-images-$TS.txt
+$COMPOSE exec backend npx prisma migrate status | tee rollback-migrate-status-$TS.txt
+
+# Kubernetes deployments
+kubectl rollout history deployment/backend  -n carbonledger | tee -a rollback-k8s-$TS.txt
+kubectl rollout history deployment/frontend -n carbonledger | tee -a rollback-k8s-$TS.txt
 ```
 
-### 2. Restore the previous application image
+Confirm a database backup newer than the release start exists (`scripts/backup-db.sh` output or the managed-DB snapshot list). If it does not exist and the release ran a migration, take one now before any database step.
 
-Use the last known-good image digest from the deployment record. Pin `BACKEND_IMAGE` and `FRONTEND_IMAGE` in the environment used by the production overlay, then recreate only the application services:
+### R1. Contracts
+
+Soroban has no automatic rollback. The method depends on how the release changed the contract. Check the deployment ticket.
+
+**R1a. Release used the canary (new contract ID at partial traffic). Time: < 2 min.**
 
 ```bash
-export BACKEND_IMAGE=<previous-backend-image-or-digest>
-export FRONTEND_IMAGE=<previous-frontend-image-or-digest>
-$COMPOSE up -d --no-deps --force-recreate backend frontend
+curl -X POST https://api.carbonledger.io/api/v1/admin/canary \
+  -H "Authorization: Bearer $ADMIN_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"trafficPct": 0}'
 ```
 
-Wait for both services to become healthy before routing normal traffic. If the previous image is not available locally, pull it by its immutable digest first.
+All calls return to the primary contract immediately. Confirm the canary panel in Grafana shows 0% traffic. Leave the canary contract deployed for investigation. See [Contract Upgrade Runbook](runbooks/contract-upgrade.md#canary-deployment-strategy).
 
-### 3. Handle migrations conservatively
+**R1b. Release upgraded the contract in place with `upgrade_contract`. Time: 10-20 min.**
 
-Do not delete or edit rows to reverse an application rollback. If the failed release included a destructive or incompatible migration, stop and involve the database owner. Restore the database only under the [Disaster Recovery](#disaster-recovery) procedure after confirming the recovery point and data-loss window.
-
-### 4. Verify and close
+Soroban keeps storage across WASM upgrades, so you can reinstall the previous code. **Only do this if the failed release made no incompatible storage-layout change.** Old code may not read entries written by new code. If you are not sure, pause the contract instead ([Pause Operations Guide](PAUSE_OPERATIONS_GUIDE.md)) and escalate to the contracts lead.
 
 ```bash
-$COMPOSE ps
+export NETWORK=mainnet   # staging drills: testnet
+export ADMIN=$(stellar keys address admin)
+
+# 1. Find the previous WASM hash. Each history entry records the hash it upgraded *to*,
+#    so the previous code is the entry before the latest (or the original deployment
+#    record if this was the first upgrade).
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no \
+  -- get_upgrade_history_page --offset 0 --limit 10
+
+# 2. If the contract is paused, unpause it first: upgrade_contract fails with EmergencyPaused while paused.
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- is_paused
+
+# 3. Reinstall the previous code (no-op if the hash is still installed on the network)
+stellar contract install --wasm <previous-release>.wasm --source-account admin --network $NETWORK
+
+# 4. Swap the code back
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK \
+  -- upgrade_contract --admin $ADMIN --new_wasm_hash <previous-wasm-hash>
+
+# 5. Verify: version goes up by one (a rollback is recorded as a new upgrade) and the latest history entry has the previous hash
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- get_version
+stellar contract invoke --id $CARBON_CREDIT_CONTRACT_ID --source-account admin --network $NETWORK --send=no -- get_upgrade_history
+```
+
+Repeat for each contract the release upgraded. `carbon_registry`, `carbon_marketplace` and `carbon_oracle` expose the same `upgrade_contract(admin, new_wasm_hash)`. `carbon_marketplace` and `carbon_oracle` have no `get_upgrade_history_page`: use `get_upgrade_history`, which returns only the latest record, and take the earlier hash from the deployment ticket. For `carbon_registry`, if multisig upgrades are enabled, use `propose_upgrade` and `approve_upgrade` instead.
+
+**R1c. Release switched the backend to a new contract ID. Time: 15-30 min.**
+
+1. Restore the previous `CARBON_CREDIT_CONTRACT_ID`, `CARBON_MARKETPLACE_CONTRACT_ID`, `CARBON_REGISTRY_CONTRACT_ID` and `CARBON_ORACLE_CONTRACT_ID` values in the secret store, the frontend config and the oracle config.
+2. Restart the backend (R2), the oracle services and the frontend (R4) so they read the restored values.
+3. Any writes made to the new contract while it was live stay on-chain and are **not** mirrored to the old one. List them from the new contract's events and hand them to the reconciliation runbook ([reconciliation-mismatch.md](runbooks/reconciliation-mismatch.md)).
+
+### R2. Backend
+
+**Kubernetes. Time: 2-5 min.** `scripts/rollback.sh` sets the canary ingress weight to 0, scales `backend-canary` to 0 and runs `kubectl rollout undo deployment/backend`, which returns to the previous ReplicaSet revision:
+
+```bash
+NAMESPACE=carbonledger ./scripts/rollback.sh production   # or: staging
+kubectl rollout status deployment/backend -n carbonledger
+kubectl get deployment backend -n carbonledger -o jsonpath='{.spec.template.spec.containers[0].image}'
+```
+
+If the bad release was not the most recent revision, run `kubectl rollout undo deployment/backend -n carbonledger --to-revision=<N>`, with `<N>` taken from the R0 history.
+
+**Docker Compose. Time: 5-10 min.** Use the last known-good image digest from the deployment record:
+
+```bash
+export BACKEND_IMAGE=<previous-backend-image@sha256:digest>
+docker pull "$BACKEND_IMAGE"
+$COMPOSE up -d --no-deps --force-recreate backend
+$COMPOSE ps backend
+curl --fail --silent --show-error http://localhost:3001/health/ready
+```
+
+If the failed release ran a migration that the previous backend cannot work with, do R3 **before** you send traffic to the rolled-back backend. Additive migrations (new nullable columns, new tables, new indexes) do not need R3. The old code ignores them.
+
+### R3. Database migration revert
+
+**Time: 15-45 min.** Prisma migrations here are forward-only: `prisma migrate` has no `down` command. Reverting means writing and applying the inverse SQL by hand, then telling Prisma the migration was rolled back.
+
+Decide first:
+
+| Failed release's migration | Action |
+| --- | --- |
+| Additive only (`CREATE TABLE`, `ADD COLUMN` nullable or with default, `CREATE INDEX`) | **Leave it in place.** Roll back the code only. Remove the schema in a later forward migration if needed. |
+| Did not finish (`prisma migrate status` shows it failed) | Revert any partial changes, then mark it rolled back (steps 2-4). |
+| Destructive (`DROP`, `RENAME`, type change, data rewrite) | Inverse SQL cannot recover dropped data. Use [Disaster Recovery](#disaster-recovery) point-in-time restore after the incident owner approves the data-loss window. |
+
+Steps for a revertible migration:
+
+1. **Freeze writes** to the affected tables. Scale the backend to 0, or put it in maintenance mode, so nothing writes during the revert.
+2. **Write the inverse SQL** from the migration's `migration.sql` in `backend/prisma/migrations/<timestamp>_<name>/`. Example for a migration that added columns:
+
+   ```sql
+   -- rollback-<timestamp>_<name>.sql
+   BEGIN;
+   ALTER TABLE "RetirementRecord" DROP COLUMN IF EXISTS "certificateCid";
+   DROP INDEX IF EXISTS "RetirementRecord_certificateCid_idx";
+   COMMIT;
+   ```
+
+   Have a second engineer review it. Run it against staging first (see [Staging rollback drill](#staging-rollback-drill)).
+3. **Apply it** in one transaction:
+
+   ```bash
+   # Single quotes: POSTGRES_USER/POSTGRES_DB are expanded inside the container
+   $COMPOSE exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < rollback-<timestamp>_<name>.sql
+   ```
+
+4. **Mark the migration as rolled back** so the next `migrate deploy` re-applies it after the fix:
+
+   ```bash
+   $COMPOSE exec backend npx prisma migrate resolve --rolled-back <timestamp>_<name>
+   $COMPOSE exec backend npx prisma migrate status
+   ```
+
+   `migrate status` must not list the migration as applied. Do **not** delete its folder from the repository. The fixed release must ship the same folder, or a corrected migration with a new timestamp.
+5. Roll back the backend (R2), then lift the write freeze.
+
+### R4. Frontend
+
+**Kubernetes. Time: 2-5 min.**
+
+```bash
+kubectl rollout undo deployment/frontend -n carbonledger          # or --to-revision=<N> from R0
+kubectl rollout status deployment/frontend -n carbonledger
+```
+
+**Docker Compose. Time: 3-5 min.**
+
+```bash
+export FRONTEND_IMAGE=<previous-frontend-image@sha256:digest>
+docker pull "$FRONTEND_IMAGE"
+$COMPOSE up -d --no-deps --force-recreate frontend
+```
+
+If you rolled back contract IDs in R1c, rebuild or redeploy the frontend with the restored `NEXT_PUBLIC_*` contract values. Next.js inlines public environment variables at build time, so restarting the container is not enough.
+
+### R5. Verify and close (10-15 min observation)
+
+```bash
+$COMPOSE ps                                   # or: kubectl get pods -n carbonledger
 curl --fail --silent --show-error https://api.carbonledger.com/health
+curl --fail --silent --show-error https://api.carbonledger.com/health/ready
 curl --fail --silent --show-error https://carbonledger.com
-$COMPOSE logs --since=10m backend frontend
+$COMPOSE logs --since=10m backend frontend | grep -Ei 'error|fatal|exception' || true
+./scripts/run-smoke-tests.sh
 ```
 
-Monitor for 15 minutes, notify stakeholders, preserve the failed release artifacts, and open a follow-up incident with root cause and a re-deployment plan.
+Watch for 15 minutes: error rate, latency, contract call failures, and oracle freshness. Then notify stakeholders, keep the failed release's artifacts, and open a follow-up incident with the root cause and a redeployment plan. Record which R-steps you ran and how long each took in the ticket. That data keeps the estimates above accurate.
+
+### Staging rollback drill
+
+Run this drill on staging for every release that has a migration or a contract upgrade, and at least once a quarter otherwise. Use `COMPOSE="docker compose -f docker-compose.yml -f docker-compose.staging.yml"`, `NETWORK=testnet` and the `STAGING_*_CONTRACT_ID` values.
+
+1. Deploy the candidate release to staging with `scripts/deploy.sh`.
+2. Run R0-R5 for each component the release changes, timing each step.
+3. Re-deploy the candidate and run `prisma migrate deploy` to confirm the migration applies again after `--rolled-back`.
+4. Record the result below and in the deployment ticket. Update the estimates table if measured times are outside the stated range.
+
+| Date (UTC) | Release | Components rolled back | Measured times | Operator | Result |
+| --- | --- | --- | --- | --- | --- |
+| *not yet recorded* | | | | | |
 
 ## Disaster Recovery
 
@@ -282,6 +445,95 @@ Verify database connectivity, read-only API requests, frontend-to-backend connec
 4. Record the actual RPO, RTO, restored backup, release, image digests, and any records that require reconciliation.
 5. Schedule a recovery review and update this runbook with any changed commands or ownership details.
 
+## Stale Stellar Sequence Number (`tx_bad_seq`)
+
+Every Stellar account has a sequence number. A transaction is valid only if its sequence is exactly the account's current sequence + 1. If anything else uses the account's next sequence first, the transaction is rejected with `txBAD_SEQ`. A transaction can also expire before it is included; its 30-second time bound (`set_timeout(30)`) then gives `txTOO_LATE`. Both failures are covered here, because the resolution is the same: **rebuild, never resubmit**.
+
+### Symptoms
+
+- Oracle logs show `Transaction failed: <base64 XDR>` (from `build_and_submit` in `oracle/satellite_monitor.py`, and the equivalent path in `oracle/liveness.py`). Decoded, the result code is `tx_bad_seq` or `tx_too_late`.
+- The backend `sendTransaction` call (`backend/src/blockchain/blockchain.service.ts`) returns `status: "ERROR"` with the same result codes.
+- Oracle updates or other contract writes stop landing, while health checks and read endpoints stay green.
+- Failures cluster when several services submit at once (for example, after a restart or during a backlog), or when an operator ran a manual `stellar contract invoke` with a production key.
+
+Decode the result to confirm before acting:
+
+```bash
+XDR='<error_result_xdr from the log>'
+echo "$XDR" | stellar xdr decode --type TransactionResult --input single-base64 --output json-formatted
+# Look for "tx_bad_seq" (stale sequence) or "tx_too_late" (expired time bounds)
+```
+
+### Root cause
+
+The client read the account's sequence number, and something else used that sequence before the transaction landed. In this stack the common causes are:
+
+1. **Concurrent signers on one account.** `oracle_verification`, `oracle_price` and `oracle_satellite`, plus their `*_standby` replicas, all sign with `ORACLE_SECRET_KEY`. Each one calls `load_account`, builds and submits on its own, so two submissions in the same ledger can claim the same sequence. A standby that becomes active while the primary is still submitting has the same effect.
+2. **Manual use of a production key.** An operator ran `stellar contract invoke --source "$ORACLE_SECRET_KEY"` (or the admin key) while the services were running.
+3. **Resubmitting a stored transaction.** A retry sent an old signed XDR rather than rebuilding it. That gives `tx_bad_seq` once the account has moved on, or `tx_too_late` after 30 s.
+4. **Lagging RPC.** `load_account` read from an RPC/Horizon node that is behind the network, so it returned an old sequence.
+
+### Resolution
+
+1. **Identify the account.** Use the source account of the failing transaction, usually `ORACLE_PUBLIC_KEY` and sometimes `ADMIN_PUBLIC_KEY`. Set the environment's Horizon URL (`https://horizon.stellar.org` on mainnet, `https://horizon-testnet.stellar.org` on testnet/staging):
+
+   ```bash
+   export ACCOUNT=G...                  # source account of the failing transaction
+   export HORIZON=https://horizon.stellar.org
+   ```
+
+2. **Stop the contention.** Leave exactly one submitter per account running. Stop the standbys and any manual scripts that use the same key:
+
+   ```bash
+   $COMPOSE stop oracle_verification_standby oracle_price_standby oracle_satellite_standby
+   ```
+
+3. **Fetch the current on-chain sequence** and the most recent transactions from the account:
+
+   ```bash
+   curl -s "$HORIZON/accounts/$ACCOUNT" | jq -r '.sequence'
+   curl -s "$HORIZON/accounts/$ACCOUNT/transactions?order=desc&limit=10" \
+     | jq -r '._embedded.records[] | [.created_at, .source_account_sequence, .successful, .hash] | @tsv'
+   ```
+
+4. **Check whether the intended operation already landed** by matching the hashes above against the oracle logs. If it did, **do not retry**: the update is already on-chain, and a retry would duplicate it.
+
+5. **Check RPC lag** if the sequence the service used is behind the Horizon value. Compare the latest ledger from RPC with the one from Horizon:
+
+   ```bash
+   curl -s -X POST "$STELLAR_RPC_URL" -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"getLatestLedger"}' | jq '.result.sequence'
+   curl -s "$HORIZON/ledgers?order=desc&limit=1" | jq '._embedded.records[0].sequence'
+   ```
+
+   If RPC is more than a few ledgers behind, point `STELLAR_RPC_URL` at a healthy endpoint before continuing.
+
+6. **Reset the client's sequence.** On-chain sequence numbers only move forward, so "resetting" means making the client re-read the current value. The services call `load_account` for every transaction, so restarting the single remaining submitter is enough:
+
+   ```bash
+   $COMPOSE restart oracle_satellite   # or the affected oracle service
+   ```
+
+   Any failed operation must be **rebuilt** through the service's normal path, or for a manual action with a fresh `stellar contract invoke`, which fetches the current sequence itself. Never resubmit a stored signed XDR.
+
+7. **Invalidating in-flight transactions (rare, needs approval on mainnet).** If pre-signed transactions are queued somewhere and must not land, advance the sequence past them with a `BumpSequence` operation. Only do this after the incident owner and a second reviewer approve it:
+
+   ```bash
+   stellar tx new bump-sequence --source "$ACCOUNT_SECRET_FROM_SECRET_MANAGER" \
+     --bump-to <current sequence + N> --network mainnet
+   ```
+
+8. **Verify and restore.** Watch for the next successful transaction from the account (`successful: true` in step 3), confirm the oracle logs show no further `tx_bad_seq`/`tx_too_late`, then start the standbys again (`$COMPOSE start ...`). Record the account, the failing and the successful transaction hashes, and the root cause in the incident ticket.
+
+### Prevention
+
+- **One active submitter per source account.** Standbys must not submit while the primary is healthy. If several services need to write at the same time, give each its own source account (separate keys, or channel accounts) instead of sharing `ORACLE_SECRET_KEY`.
+- **Serialize submissions** within a service: build → sign → submit → wait for a final status before the next transaction from the same account.
+- **Rebuild on retry.** On `tx_bad_seq` or `tx_too_late`, reload the account and rebuild the transaction, with bounded retries and backoff. Alert after repeated failures instead of retrying forever.
+- **Keep time bounds short** (the current 30 s). A stale transaction then expires rather than landing late.
+- **No manual use of service keys** while the services are running. Use a separate operator account for ad hoc invocations.
+- **Monitor** the rate of `tx_bad_seq`/`tx_too_late` in oracle and backend logs, and RPC ledger lag against Horizon. Alert when either rises.
+
 ## Operator Sign-Off
 
 Copy this checklist into the deployment or incident ticket:
@@ -310,7 +562,8 @@ Approved by:
 
 - [Zero-Downtime Deployment](deployment.md)
 - [CarbonLedger Deployment Guide](DEPLOYMENT_GUIDE.md)
-- [Deployment Checklist](../DEPLOYMENT_CHECKLIST.md)
+- [Deployment Checklist](DEPLOYMENT_CHECKLIST.md)
 - [Staging Compose Overlay](../docker-compose.staging.yml)
 - [Production Compose Overlay](../docker-compose.prod.yml)
 - [Deployment Script](../scripts/deploy.sh)
+- [Key Rotation Procedures](KEY_ROTATION_PROCEDURES.md)

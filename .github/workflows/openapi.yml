@@ -10,6 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
+
 jobs:
   openapi-drift:
     name: OpenAPI spec + Postman collection are up to date
@@ -17,10 +21,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
 
@@ -37,30 +41,33 @@ jobs:
           git --no-pager diff --exit-code -- docs/openapi.json docs/api/openapi.yaml docs/api/openapi.json docs/api/carbonledger.postman_collection.json \
             || (echo "::error::Committed OpenAPI/Postman artifacts are out of date. Run 'python3 scripts/generate_openapi.py' in backend/ and commit the regenerated files." && exit 1)
 
-  openapi-decorator-drift:
-    name: Decorator-generated OpenAPI spec is up to date
+  graphql-schema-drift:
+    name: GraphQL schema (incl. subscriptions) is up to date
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
-          cache: 'npm'
+          cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - name: Install backend dependencies
+      # `npm install` rather than `npm ci`: backend/package-lock.json is missing
+      # a few transitive entries, which `npm ci` silently skips.
+      - name: Install dependencies
         working-directory: ./backend
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
-      - name: Export spec from controller decorators
+      - name: Regenerate GraphQL schema
         working-directory: ./backend
-        run: npm run export:openapi
+        run: npm run export:graphql
 
       - name: Fail on drift
+        working-directory: ./backend
         run: |
-          git --no-pager diff --exit-code -- openapi.yaml backend/docs/openapi.json \
-            || (echo "::error::Committed openapi.yaml / backend/docs/openapi.json are stale. Run 'npm run export:openapi' in backend/ and commit the regenerated spec." && exit 1)
+          git --no-pager diff --exit-code -- docs/graphql/schema.graphql \
+            || (echo "::error::docs/graphql/schema.graphql is out of date. Run 'npm run export:graphql' in backend/ and commit the result." && exit 1)

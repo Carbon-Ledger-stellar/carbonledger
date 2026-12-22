@@ -1,0 +1,46 @@
+name: Docs Check
+
+# Documentation consistency checks (scripts/check-docs.mjs):
+#   - docs/README.md indexes every document and its links/anchors resolve
+#   - every scripts/... path referenced in docs/ exists
+#   - API_INTEGRATION_GUIDE.md uses /api/v1 routes; no doc uses /api/v0
+#   - integration-guide code blocks and docs/examples/ scripts parse
+#   - methodology rubric version matches its changelog
+
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'scripts/**'
+      - 'backend/scripts/**'
+      - 'tests/**'
+      - '.github/workflows/docs-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'scripts/**'
+      - 'backend/scripts/**'
+      - 'tests/**'
+      - '.github/workflows/docs-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Check docs index, links, script references and examples
+        run: node scripts/check-docs.mjs

@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { colors } from "../styles/design-system";
 import SearchAutocomplete from "./SearchAutocomplete";
+import { Select } from "./Select";
 
 /**
  * ProjectFilter Component (Issue #1025)
@@ -137,9 +138,8 @@ export default function ProjectFilter({
           >
             Methodology
           </label>
-          <select
+          <Select
             id="filter-methodology"
-            style={{ ...selectStyle, width: "100%" }}
             value={filters.methodology}
             onChange={(e) => handleChange("methodology", e.target.value)}
             aria-label="Filter by methodology"
@@ -149,7 +149,7 @@ export default function ProjectFilter({
                 {m || "All Methodologies"}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div style={{ flex: "1 1 160px", minWidth: "150px" }}>
@@ -165,9 +165,8 @@ export default function ProjectFilter({
           >
             Country
           </label>
-          <select
+          <Select
             id="filter-country"
-            style={{ ...selectStyle, width: "100%" }}
             value={filters.country}
             onChange={(e) => handleChange("country", e.target.value)}
             aria-label="Filter by country"
@@ -177,7 +176,7 @@ export default function ProjectFilter({
                 {c || "All Countries"}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div style={{ flex: "1 1 160px", minWidth: "150px" }}>
@@ -193,9 +192,8 @@ export default function ProjectFilter({
           >
             Vintage Year
           </label>
-          <select
+          <Select
             id="filter-vintage"
-            style={{ ...selectStyle, width: "100%" }}
             value={filters.vintage}
             onChange={(e) => handleChange("vintage", e.target.value)}
             aria-label="Filter by vintage year"
@@ -205,7 +203,7 @@ export default function ProjectFilter({
                 {v || "All Vintages"}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 

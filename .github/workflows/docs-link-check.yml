@@ -1,0 +1,35 @@
+name: Docs Link Check
+
+# Checks that external links in reference docs still resolve.
+# Add a file to the `args` list below to bring it under the check.
+
+on:
+  pull_request:
+    paths:
+      - 'docs/CARBON_METHODOLOGY_REFERENCE.md'
+      - 'lychee.toml'
+      - '.github/workflows/docs-link-check.yml'
+  schedule:
+    # Weekly, Monday 06:00 UTC: standards bodies move documents without notice.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link-check:
+    name: Check documentation links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check links with lychee
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          args: >-
+            --config lychee.toml
+            --no-progress
+            docs/CARBON_METHODOLOGY_REFERENCE.md
+          fail: true

@@ -6,7 +6,8 @@
  * Provides:
  *  - Dual-handle range slider for Price (0–1000 USDC/tCO₂)
  *  - Dual-handle range slider for Carbon Reduction amount (0–1,000,000 tCO₂)
- *  - Vintage year range picker (min/max selects, 2015–2025)
+ *  - Dual-handle range slider for Vintage year (bounds derived from available data)
+ *    with accessible min/max number inputs alongside it
  *  - Multi-select verifier chips (Verra, Gold Standard, ACR, CAR)
  *  - All state is persisted in URL query params
  *  - "Clear all filters" button resets everything and clears the URL
@@ -17,6 +18,7 @@
 import { useCallback, useRef, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { colors } from "../styles/design-system";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -44,10 +46,13 @@ const CARBON_MIN_DEFAULT = 0;
 const CARBON_MAX_DEFAULT = 1_000_000;
 const VINTAGE_MIN_DEFAULT = 2015;
 const VINTAGE_MAX_DEFAULT = new Date().getFullYear();
-const VINTAGE_OPTIONS = Array.from(
-  { length: VINTAGE_MAX_DEFAULT - VINTAGE_MIN_DEFAULT + 1 },
-  (_, i) => VINTAGE_MIN_DEFAULT + i
-);
+
+/** Derive the available vintage year bounds from the listings currently loaded. */
+export function deriveVintageBounds(years: Array<number | null | undefined>): { min: number; max: number } {
+  const valid = years.filter((y): y is number => typeof y === "number" && Number.isFinite(y));
+  if (valid.length === 0) return { min: VINTAGE_MIN_DEFAULT, max: VINTAGE_MAX_DEFAULT };
+  return { min: Math.min(...valid), max: Math.max(...valid) };
+}
 
 export const EMPTY_REFINEMENTS: RefinementState = {
   priceMin: PRICE_MIN_DEFAULT,
@@ -335,12 +340,14 @@ function VerifierChips({ selected, onChange }: VerifierChipsProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Vintage year range — two selects
+// Vintage year range — dual-handle slider + accessible number inputs
 // ---------------------------------------------------------------------------
 
 interface VintageRangeProps {
   vintageMin: number;
   vintageMax: number;
+  boundsMin: number;
+  boundsMax: number;
   onChange: (min: number, max: number) => void;
 }
 
@@ -356,47 +363,66 @@ const controlStyle: React.CSSProperties = {
   minHeight: "40px",
 };
 
-function VintageRangePicker({ vintageMin, vintageMax, onChange }: VintageRangeProps) {
+function VintageRangePicker({ vintageMin, vintageMax, boundsMin, boundsMax, onChange }: VintageRangeProps) {
+  const clamp = (v: number) => Math.min(Math.max(v, boundsMin), boundsMax);
+  const minValue = clamp(vintageMin);
+  const maxValue = clamp(vintageMax);
+
   return (
     <div style={{ marginBottom: "1.5rem" }}>
-      <span style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.5rem" }}>
-        Vintage Year Range
-      </span>
+      <RangeSlider
+        id="refinement-vintage"
+        label="Vintage Year Range"
+        min={boundsMin}
+        max={boundsMax}
+        step={1}
+        valueMin={minValue}
+        valueMax={maxValue}
+        onChange={(min, max) => onChange(min, max)}
+      />
+
+      {/* Accessible text alternatives to the slider handles */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: "0.5rem" }}>
         <div>
           <label htmlFor="refinement-vintage-min" className="sr-only">Vintage year from</label>
-          <select
+          <input
             id="refinement-vintage-min"
+            type="number"
+            inputMode="numeric"
+            min={boundsMin}
+            max={boundsMax}
+            step={1}
             style={controlStyle}
-            value={vintageMin}
+            value={minValue}
             onChange={e => {
               const v = Number(e.target.value);
-              onChange(v, Math.max(v, vintageMax));
+              if (!Number.isFinite(v)) return;
+              const next = clamp(v);
+              onChange(next, Math.max(next, maxValue));
             }}
             aria-label="Vintage year from"
-          >
-            {VINTAGE_OPTIONS.map(y => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
+          />
         </div>
         <span style={{ fontSize: "0.8rem", color: colors.neutral[500], textAlign: "center" }}>to</span>
         <div>
           <label htmlFor="refinement-vintage-max" className="sr-only">Vintage year to</label>
-          <select
+          <input
             id="refinement-vintage-max"
+            type="number"
+            inputMode="numeric"
+            min={boundsMin}
+            max={boundsMax}
+            step={1}
             style={controlStyle}
-            value={vintageMax}
+            value={maxValue}
             onChange={e => {
               const v = Number(e.target.value);
-              onChange(Math.min(vintageMin, v), v);
+              if (!Number.isFinite(v)) return;
+              const next = clamp(v);
+              onChange(Math.min(minValue, next), next);
             }}
             aria-label="Vintage year to"
-          >
-            {VINTAGE_OPTIONS.map(y => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
+          />
         </div>
       </div>
     </div>
@@ -410,14 +436,18 @@ function VintageRangePicker({ vintageMin, vintageMax, onChange }: VintageRangePr
 interface RefinementPanelProps {
   refinements: RefinementState;
   onChange: (state: RefinementState) => void;
+  /** Available vintage year bounds derived from the loaded listings. */
+  vintageBounds?: { min: number; max: number };
 }
 
-export default function RefinementPanel({ refinements, onChange }: RefinementPanelProps) {
+export default function RefinementPanel({ refinements, onChange, vintageBounds }: RefinementPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  useScrollLock(mobileOpen);
 
   const hasActive = !isRefinementsEmpty(refinements);
   const activeCount = [
@@ -502,6 +532,8 @@ export default function RefinementPanel({ refinements, onChange }: RefinementPan
       <VintageRangePicker
         vintageMin={refinements.vintageMin}
         vintageMax={refinements.vintageMax}
+        boundsMin={vintageBounds?.min ?? VINTAGE_MIN_DEFAULT}
+        boundsMax={vintageBounds?.max ?? VINTAGE_MAX_DEFAULT}
         onChange={(min, max) => update({ vintageMin: min, vintageMax: max })}
       />
 

@@ -2,7 +2,7 @@
 
 > **Closes:** #1203  
 > **Last updated:** 2026-09-26  
-> **Status:** This document describes events for the pause mechanism. See [ISSUES.md](ISSUES.md) for implementation scope.
+> **Status:** This document describes events for the pause mechanism. See [ISSUE_BACKLOG.md](ISSUE_BACKLOG.md) for implementation scope.
 > **See also:** [Pause Architecture](pause-architecture.md) | [Pause Testing Guide](PAUSE_TESTING_GUIDE.md) | [Contract Events Reference](contract-events.md)
 
 ## Table of Contents
@@ -13,6 +13,7 @@
 - [Event Field Descriptions](#event-field-descriptions)
 - [Event Filter Examples](#event-filter-examples)
 - [Event Monitoring Guidance](#event-monitoring-guidance)
+- [Webhook Delivery Format](#webhook-delivery-format)
 
 ---
 
@@ -393,6 +394,88 @@ Soroban events are queryable via Horizon for a configurable retention window (de
 - Retain indefinitely — pause events are relevant to incident post-mortems.
 
 See the backend `NestJS` service for the event ingestion job (`backend/src/events/event-ingestion.service.ts`).
+
+---
+
+## Webhook Delivery Format
+
+Off-chain integrations do not have to poll Soroban RPC. The backend re-emits
+every pause/unpause as a signed webhook event to all active subscriptions that
+listen for it (`backend/src/webhook/webhook.service.ts`).
+
+### Event types
+
+| On-chain event | Webhook event type |
+|---|---|
+| `contract_paused` | `contract.paused` |
+| `contract_unpaused` | `contract.unpaused` |
+
+Subscribe with `POST /webhooks` and pass the event type(s) in `events`
+(see `WEBHOOK_EVENTS` in `backend/src/webhook/webhook.dto.ts`).
+
+### Request format
+
+```
+POST <your-subscription-url>
+Content-Type: application/json
+X-CarbonLedger-Signature: sha256=<hex hmac-sha256 of the raw body>
+X-CarbonLedger-Event: contract.paused
+X-CarbonLedger-Delivery-Timestamp: 1758770330
+User-Agent: CarbonLedger-Webhook/1.0
+```
+
+The body is the JSON payload below, serialized exactly as sent — verify the
+signature against the **raw** request body, not a re-serialized object.
+
+### Payload schema
+
+| Field | Type | Description |
+|---|---|---|
+| `contract` | `string` | Contract name, e.g. `carbon_credit` or `carbon_marketplace`. |
+| `contractId` | `string` | Stellar contract address (`C...`). |
+| `action` | `"pause" \| "unpause"` | Present on events emitted by the contract-state sync path. |
+| `admin` | `string` | Admin address that triggered the action (present on admin-initiated dispatches). |
+| `reason` | `string \| null` | Admin-supplied rationale, `null` when none was given. |
+| `pausedUntil` | `number \| string \| null` | Unix seconds (admin path) or ISO-8601 string (sync path) when the pause expires; `null` for unpause. |
+| `changedAt` | `string` | ISO-8601 timestamp of the state change (sync path). |
+| `txHash` | `string` | Hash of the `pause_operations` / `unpause_operations` transaction (admin path). |
+
+### Example — `contract.paused`
+
+```json
+{
+  "contract": "carbon_credit",
+  "contractId": "CAABC...XYZ",
+  "action": "pause",
+  "admin": "GADMIN1234567890ABCDEFGHIJ",
+  "reason": "Suspicious mint activity detected",
+  "pausedUntil": "2026-09-27T13:18:50.000Z",
+  "changedAt": "2026-09-24T13:18:50.000Z"
+}
+```
+
+### Example — `contract.unpaused`
+
+```json
+{
+  "contract": "carbon_credit",
+  "contractId": "CAABC...XYZ",
+  "action": "unpause",
+  "admin": "GADMIN1234567890ABCDEFGHIJ",
+  "reason": "False positive confirmed, resuming normal operations",
+  "pausedUntil": null,
+  "changedAt": "2026-09-24T15:22:10.000Z"
+}
+```
+
+### Delivery semantics
+
+- Deliveries are queued (`OUTBOUND_WEBHOOK_QUEUE`) and retried with exponential
+  backoff; each attempt is recorded in the delivery log
+  (`GET /webhooks/:id/deliveries`).
+- A delivery is successful on any `2xx` response; non-`2xx` responses and
+  timeouts (10 s) are retried.
+- Receivers must be idempotent — the same event may be delivered more than once.
 
 ---
 

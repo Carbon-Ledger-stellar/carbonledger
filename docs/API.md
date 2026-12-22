@@ -2,7 +2,11 @@
 
 This file is the OpenAPI 3.0 contract for the HTTP API. The running NestJS application uses the `/api` global prefix and URI versioning, so version 1 routes are served below `/api/v1` and version 2 routes below `/api/v2`.
 
+> **Terminology:** [batch](GLOSSARY.md#batch-credit-batch), [vintage](GLOSSARY.md#vintage-vintage-year), [serial number](GLOSSARY.md#serial-number), [retirement](GLOSSARY.md#retirement), [beneficiary](GLOSSARY.md#retirement-beneficiary), [certificate](GLOSSARY.md#retirement-certificate), [tCO2e](GLOSSARY.md#tonne-of-co2e-tco2e). See the [Glossary](GLOSSARY.md) for all terms.
+
 The checked-in NestJS exporter is [`backend/src/export-openapi.ts`](../backend/src/export-openapi.ts). It can generate `docs/openapi.json` from controller decorators. This Markdown file is the human-reviewed contract and includes examples for the public and operational API surface.
+
+> **Realtime updates:** the WebSocket and Server-Sent Events channels are documented separately in [REALTIME_API.md](REALTIME_API.md).
 
 ## Authentication
 
@@ -21,6 +25,8 @@ X-Api-Key: <api-key>
 ```
 
 API keys are rate-limited to 1,000 requests per day. Never put JWTs or API keys in URLs, source control, or client-side logs.
+
+For creating, rotating and revoking API keys, the exact header format and per-tier rate limits, see the [API Key Authentication guide](API_KEY_AUTHENTICATION.md).
 
 ## Pagination
 
@@ -41,6 +47,8 @@ GET /api/v1/v1/projects?limit=20&cursor=eyJvZmZzZXQiOjIwfQ
 ```
 
 When `hasMore` is `false`, omit `nextCursor` or return `null`. Treat cursors as opaque strings and pass them unchanged to the next request.
+
+GraphQL list queries use the same cursor contract. For a step-by-step guide with JavaScript and Python examples, and a mapping from Relay's `first`/`after`/`pageInfo`, see [GraphQL API: Pagination](GRAPHQL_API.md#pagination).
 
 ## Error envelope
 

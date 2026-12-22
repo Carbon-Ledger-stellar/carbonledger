@@ -1,5 +1,3 @@
-version: "3.9"
-
 # ── Shared logging driver ─────────────────────────────────────────────────────
 # All app services use json-file so Promtail can tail them via the Docker socket.
 x-logging: &default-logging
@@ -220,6 +218,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Must exceed the backend's SIGTERM drain window (30 s, SHUTDOWN_DRAIN_TIMEOUT_MS)
+    stop_grace_period: 35s
     <<: *resources-backend
     depends_on:
       pgbouncer:
@@ -243,7 +243,7 @@ services:
     environment:
       DATABASE_URL:      postgresql://carbonledger:${POSTGRES_PASSWORD:-changeme}@pgbouncer:5432/carbonledger
       JWT_SECRET:        ${JWT_SECRET}
-      JWT_EXPIRY:        7d
+      JWT_EXPIRY:        15m
       REDIS_URL:         redis://redis:6379
       STELLAR_NETWORK:   ${STELLAR_NETWORK:-testnet}
       STELLAR_RPC_URL:   ${STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}
@@ -495,6 +495,19 @@ services:
         condition: service_healthy
     logging: *default-logging
 
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./logging/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./logging/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    logging: *default-logging
+
   grafana:
     image: grafana/grafana:10.4.2
     restart: unless-stopped
@@ -519,6 +532,8 @@ services:
     depends_on:
       loki:
         condition: service_healthy
+      prometheus:
+        condition: service_started
     logging: *default-logging
 
   jaeger:
@@ -543,4 +558,5 @@ volumes:
   postgres_data:
   redis_data:
   loki_data:
+  prometheus_data:
   grafana_data:

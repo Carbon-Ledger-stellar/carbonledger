@@ -2,7 +2,7 @@
 
 > **Closes:** #1202  
 > **Last updated:** 2026-09-26  
-> **Status:** This guide documents the pause mechanism for CarbonLedger smart contracts. See [ISSUES.md](ISSUES.md) for implementation scope.
+> **Status:** This guide documents the pause mechanism for CarbonLedger smart contracts. See [ISSUE_BACKLOG.md](ISSUE_BACKLOG.md) for implementation scope.
 > **See also:** [Pause Events](PAUSE_EVENTS.md) | [Pause Architecture](pause-architecture.md) | [Pause Operations Guide](PAUSE_OPERATIONS_GUIDE.md)
 
 ## Table of Contents

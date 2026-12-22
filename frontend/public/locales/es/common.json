@@ -82,7 +82,8 @@
     "purchaseAria": "Comprar créditos de carbono de {project}",
     "addToCartAria": "Añadir {project} al carrito",
     "cardAria": "{project} — {methodology} {vintageYear}",
-    "statusActive": "Activo"
+    "statusActive": "Activo",
+    "actionsMenuAria": "Acciones para {project}"
   },
   "retirementCertificate": {
     "mainAria": "Certificado de retiro de créditos de carbono",

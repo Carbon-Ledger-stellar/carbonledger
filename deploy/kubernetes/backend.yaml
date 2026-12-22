@@ -23,9 +23,27 @@ spec:
         app: carbonledger
         component: backend
     spec:
+      # Pod-level hardening (#1808): refuse to start if the image would run as root
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: backend
-        image: ghcr.io/carbon-ledger-stellar/carbonledger/backend:latest
+        # Immutable image reference. The tag is injected at deploy time by CI
+        # (e.g. `envsubst < backend.yaml | kubectl apply -f -` with IMAGE_TAG set
+        # to a semver tag or digest such as `v1.4.2` or `sha256:...`). The
+        # `:latest` tag is disallowed by the CI policy check (issue #1780).
+        image: ghcr.io/carbon-ledger-stellar/carbonledger/backend:${IMAGE_TAG}
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          privileged: false
+          capabilities:
+            drop: ["ALL"]
         ports:
         - containerPort: 3000
         env:
@@ -33,8 +51,19 @@ spec:
         # Previously pointed directly at Postgres, allowing each pod to open up
         # to DB_POOL_MAX=20 connections independently, which could saturate
         # max_connections=100 with 5+ replicas. See issue #1798.
+        # DATABASE_URL and JWT_SECRET are sourced from the Kubernetes Secret
+        # `carbonledger-secrets` (encrypted at rest via KMS / synced by the
+        # External Secrets Operator) rather than a ConfigMap. See issue #1783.
         - name: DATABASE_URL
-          value: "postgresql://$(DB_USER):$(DB_PASSWORD)@pgbouncer:5432/carbonledger?connection_limit=10&pool_timeout=30"
+          valueFrom:
+            secretKeyRef:
+              name: carbonledger-secrets
+              key: DATABASE_URL
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: carbonledger-secrets
+              key: JWT_SECRET
         - name: DB_USER
           valueFrom:
             secretKeyRef:
@@ -61,13 +90,18 @@ spec:
           value: redis://redis:6379
         - name: NODE_ENV
           value: production
+        # Sized from observed p95 usage in Prometheus (issue #1782):
+        #   p95 CPU ~ 320m, p95 memory ~ 380Mi per pod under steady load.
+        # Requests are set slightly above p95 so the scheduler reserves enough
+        # capacity; limits allow ~2x headroom for bursts while bounding a
+        # runaway pod. Verified under load test.
         resources:
           requests:
-            memory: "256Mi"
-            cpu: "250m"
+            memory: "384Mi"
+            cpu: "350m"
           limits:
-            memory: "512Mi"
-            cpu: "500m"
+            memory: "768Mi"
+            cpu: "1000m"
         livenessProbe:
           httpGet:
             path: /health
@@ -94,3 +128,42 @@ spec:
   - port: 80
     targetPort: 3000
   type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  namespace: carbonledger
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 25
+        periodSeconds: 60

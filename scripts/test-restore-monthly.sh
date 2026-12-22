@@ -7,7 +7,24 @@ set -euo pipefail
 
 TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 TEST_REPORT="/tmp/restore-test-report-${TIMESTAMP}.json"
-TEST_LOG="/var/log/carbonledger/restore-test-${TIMESTAMP}.log"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RESTORE_SCRIPT="${RESTORE_SCRIPT:-${SCRIPT_DIR}/restore-db.sh}"
+TEST_LOG_DIR="${TEST_LOG_DIR:-/var/log/carbonledger}"
+mkdir -p "${TEST_LOG_DIR}" 2>/dev/null || TEST_LOG_DIR="/tmp"
+TEST_LOG="${TEST_LOG_DIR}/restore-test-${TIMESTAMP}.log"
+RESTORE_DB_OWNER="${RESTORE_DB_OWNER:-carbonledger}"
+# Tables that must exist in every restored backup. Names follow the current
+# Prisma schema (backend/prisma/schema.prisma): models without @@map keep their
+# PascalCase model name, so they must be double-quoted in SQL.
+REQUIRED_TABLES=(
+  '"CarbonProject"'
+  '"CreditBatch"'
+  '"RetirementRecord"'
+  '"MarketListing"'
+  '"User"'
+  '"AuditLog"'
+  'pause_events'
+)
 STAGING_DB="carbonledger_restore_test_$(date -u +%Y%m%d%H%M%S)"
 MAX_RESTORE_TIME=1800  # 30 minutes in seconds
 EXIT_CODE=0
@@ -122,7 +139,7 @@ log_section "Restore Test: Running Restore"
 # Create staging database for test
 log_info "Creating staging database ${STAGING_DB} for restore test..."
 if ! psql "${DATABASE_URL}" \
-    -c "CREATE DATABASE \"${STAGING_DB}\" WITH OWNER carbonledger;" \
+    -c "CREATE DATABASE \"${STAGING_DB}\" WITH OWNER \"${RESTORE_DB_OWNER}\";" \
     2>/dev/null; then
   log_error "Failed to create staging database"
   exit 1
@@ -133,18 +150,28 @@ log_success "Staging database created"
 log_info "Running restore script to test backup..."
 RESTORE_START=$(date +%s)
 
-RESTORE_OUTPUT=$(/bin/bash /opt/carbonledger/scripts/restore-db.sh \
+RESTORE_STATUS=0
+RESTORE_OUTPUT=$(/bin/bash "${RESTORE_SCRIPT}" \
   --backup-key "${FULL_BACKUP_PATH}" \
   --target-db "${STAGING_DB}" \
-  2>&1 || true)
+  2>&1) || RESTORE_STATUS=$?
 
 RESTORE_END=$(date +%s)
 RESTORE_TIME=$((RESTORE_END - RESTORE_START))
 
 echo "${RESTORE_OUTPUT}" | tee -a "${TEST_LOG}"
 
+if [[ ${RESTORE_STATUS} -ne 0 ]]; then
+  log_error "restore-db.sh exited with status ${RESTORE_STATUS}"
+  alert_webhook "failure" "Monthly restore test failed" "restore-db.sh exited with status ${RESTORE_STATUS}"
+  exit 1
+fi
+
 # Check if restore was successful
-if psql "${DATABASE_URL%/*}/${STAGING_DB}" -c "SELECT 1" > /dev/null 2>&1; then
+RESTORED_URL="${DATABASE_URL%%\?*}"
+RESTORED_URL="${RESTORED_URL%/*}/${STAGING_DB}"
+[[ "${DATABASE_URL}" == *\?* ]] && RESTORED_URL="${RESTORED_URL}?${DATABASE_URL#*\?}"
+if psql "${RESTORED_URL}" -c "SELECT 1" > /dev/null 2>&1; then
   log_success "Restore completed successfully in ${RESTORE_TIME}s"
 else
   log_error "Restore verification failed - cannot connect to restored database"
@@ -167,25 +194,36 @@ fi
 
 log_section "Restore Test: Validating Data Integrity"
 
-STAGING_DB_URL="${DATABASE_URL%/*}/${STAGING_DB}"
+STAGING_DB_URL="${DATABASE_URL%%\?*}"
+STAGING_DB_URL="${STAGING_DB_URL%/*}/${STAGING_DB}"
+[[ "${DATABASE_URL}" == *\?* ]] && STAGING_DB_URL="${STAGING_DB_URL}?${DATABASE_URL#*\?}"
 
 # Get table count
-TABLE_COUNT=$(psql "${STAGING_DB_URL}" -t -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public';" 2>/dev/null)
+TABLE_COUNT=$(psql "${STAGING_DB_URL}" -tA -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public';" 2>/dev/null)
 log_info "Restored tables: ${TABLE_COUNT}"
 
 # Get database size
 DB_SIZE=$(psql "${STAGING_DB_URL}" -t -c "SELECT pg_size_pretty(pg_database_size('${STAGING_DB}'));" 2>/dev/null)
 log_info "Restored database size: ${DB_SIZE}"
 
-# Try to query key tables to ensure data integrity
-for table in migrations carbon_credits marketplace_listings users; do
-  if psql "${STAGING_DB_URL}" -t -c "SELECT COUNT(*) FROM ${table};" > /dev/null 2>&1; then
-    ROW_COUNT=$(psql "${STAGING_DB_URL}" -t -c "SELECT COUNT(*) FROM ${table};" 2>/dev/null)
+# Query every required table. A missing table is a failure, not a skip: the
+# previous version of this loop checked table names that are not in the
+# schema and silently passed.
+MISSING_TABLES=0
+for table in "${REQUIRED_TABLES[@]}"; do
+  if ROW_COUNT=$(psql "${STAGING_DB_URL}" -tA -c "SELECT COUNT(*) FROM ${table};" 2>/dev/null); then
     log_info "Table ${table}: ${ROW_COUNT} rows"
+  else
+    log_error "Required table ${table} is missing from the restored database"
+    MISSING_TABLES=$((MISSING_TABLES + 1))
   fi
 done
 
-log_success "Data integrity checks passed"
+if [[ ${MISSING_TABLES} -eq 0 ]]; then
+  log_success "Data integrity checks passed"
+else
+  log_error "${MISSING_TABLES} required table(s) missing after restore"
+fi
 
 # ── Generate report ────────────────────────────────────────────────────────
 

@@ -1,6 +1,14 @@
 ## Description
 A brief description of the changes in this PR.
 
+<!--
+Branch name check: your source branch must match
+  <type>/<issue-number>-<short-description>
+where <type> is feat, fix, chore or docs, e.g. fix/1622-marketplace-price-rounding.
+CI fails PRs from branches that don't follow this convention.
+See CONTRIBUTING.md#branch-naming-convention.
+-->
+
 ## Type of Change
 - [ ] Bug fix (non-breaking change which fixes an issue)
 - [ ] New feature (non-breaking change which adds functionality)
@@ -28,6 +36,7 @@ Describe the tests you ran and how to reproduce them:
 - [ ] Jest i18n or component locale tests pass (`npm test -- --testPathPattern=i18n`)
 
 ## Checklist
+- [ ] My branch name follows the [branch naming convention](https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/CONTRIBUTING.md#branch-naming-convention) (`feat/`, `fix/`, `chore/` or `docs/` + issue number)
 - [ ] My code follows the project's style guidelines
 - [ ] I have performed a self-review of my own code
 - [ ] I have commented my code, particularly in hard-to-understand areas

@@ -1,12 +1,13 @@
 import './telemetry/register';
 import { NestFactory } from '@nestjs/core';
-import { ConsoleLogger, INestApplication, LogLevel, ValidationPipe, VersioningType } from '@nestjs/common';
+import { INestApplication, Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { PrismaService } from './prisma.service';
-import { CorrelationIdContext } from './logger/correlation-id.context';
+import { AppLogger } from './logger/app-logger';
 import { validateEnv } from './env.validation';
 import * as express from 'express';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { StellarNetworkService } from './common/stellar-network.service';
 import { contractCallsRegistry, poolMetricsRegistry, rateLimitMetricsRegistry } from './common/metrics.registry';
@@ -16,35 +17,10 @@ import { LoggerService } from './logger/logger.service';
 import { DdosProtectionMiddleware } from './security/ddos-protection.middleware';
 import { RequestLoggingMiddleware } from './security/request-logging.middleware';
 import { createCorsConfig } from './common/cors.config';
-
-/**
- * Enhanced JSON logger with correlation ID support.
- * Wraps NestJS ConsoleLogger so every line emitted to stdout is a single JSON object.
- * Includes correlation ID from AsyncLocalStorage for request tracing.
- */
-class JsonLogger extends ConsoleLogger {
-  private write(level: string, message: unknown, context?: string): void {
-    const correlationId = CorrelationIdContext.getCorrelationId();
-    const traceId = CorrelationIdContext.getTraceId();
-    process.stdout.write(
-      JSON.stringify({
-        timestamp: new Date().toISOString(),
-        level,
-        service: 'backend',
-        correlationId: correlationId || undefined,
-        traceId: traceId || undefined,
-        context: context ?? this.context,
-        message,
-      }) + '\n',
-    );
-  }
-
-  log(message: unknown, context?: string)   { this.write('info',  message, context); }
-  error(message: unknown, context?: string) { this.write('error', message, context); }
-  warn(message: unknown, context?: string)  { this.write('warn',  message, context); }
-  debug(message: unknown, context?: string) { this.write('debug', message, context); }
-  verbose(message: unknown, context?: string) { this.write('verbose', message, context); }
-}
+import {
+  createGracefulShutdownController,
+  takeOverShutdownSignals,
+} from './common/graceful-shutdown';
 
 /**
  * Configures and serves the interactive Swagger UI and consolidated OpenAPI
@@ -123,10 +99,11 @@ function setupSwagger(app: INestApplication): void {
 async function bootstrap() {
   validateEnv();
 
-  const logLevel = (process.env.LOG_LEVEL ?? 'info').toLowerCase() as LogLevel;
-
+  // #1689: Winston-backed JSON logger. Every `new Logger(Context)` in the app
+  // writes through it, so each line carries timestamp, level, service,
+  // correlationId, context and message.
   const app = await NestFactory.create(AppModule, {
-    logger: new JsonLogger(undefined, { logLevels: [logLevel] }),
+    logger: new AppLogger(),
   });
 
   // #1076: DDoS-protection headers middleware — security headers + CF passthrough.
@@ -138,6 +115,21 @@ async function bootstrap() {
   // Includes: timestamp, method, path, status code, duration, user ID (when authenticated), errors
   const requestLoggingMiddleware = new RequestLoggingMiddleware();
   app.use((req: any, res: any, next: any) => requestLoggingMiddleware.use(req, res, next));
+
+  // #1684: Response compression — gzip responses larger than 1 kB.
+  // The default filter skips already-compressed content types (images, archives, etc.).
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req: any, res: any) => {
+        const type = String(res.getHeader('Content-Type') ?? '');
+        if (/^(image\/(jpeg|png|gif|webp|avif)|application\/(zip|gzip|pdf|octet-stream))/.test(type)) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    }),
+  );
 
   const bodyLimit = process.env.BODY_SIZE_LIMIT ?? '10kb';
   app.use(express.json({ limit: bodyLimit }));
@@ -201,6 +193,17 @@ async function bootstrap() {
     next();
   });
 
+  // Graceful shutdown (issue #1695): count in-flight requests so SIGTERM can
+  // drain them before the database is disconnected.
+  const shutdown = createGracefulShutdownController(app);
+  app.use(shutdown.middleware);
+
+  // Enable Nest lifecycle hooks (beforeApplicationShutdown / shutdown) so that
+  // Prisma, Redis and BullMQ teardown runs on app.close(). The default signal
+  // listeners Nest installs here are replaced below: they close the database
+  // before in-flight requests have finished.
+  app.enableShutdownHooks();
+
   // ── Security headers (#1077) ───────────────────────────────────────────────
   // Applied to every response to harden the API against common attacks.
   // The frontend (Next.js) applies its own CSP; these headers protect the API.
@@ -246,8 +249,19 @@ async function bootstrap() {
     res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
-  // Readiness — DB, Redis and Stellar connectivity must be reachable
+  // Readiness — DB, Redis and Stellar connectivity must be reachable.
+  // While draining (post-SIGTERM) this reports 503 so the load balancer /
+  // kubelet stops routing new requests to this pod.
   httpAdapter.get('/health/ready', async (_req: any, res: any) => {
+    if (shutdown.isShuttingDown()) {
+      res.status(503).json({
+        status: 'shutting_down',
+        checks: {},
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
     const checks: Record<string, string> = {};
     let healthy = true;
 
@@ -319,14 +333,21 @@ async function bootstrap() {
   });
 
   await app.listen(process.env.PORT ?? 3001);
+
+  // SIGTERM/SIGINT: drain in-flight HTTP requests (up to 30 s), then close
+  // the app, which disconnects Prisma/Redis and stops BullMQ workers.
+  // Kubernetes terminationGracePeriodSeconds must exceed this window (35 s).
+  takeOverShutdownSignals((signal) => shutdown.shutdownGracefully(signal));
 }
 
+const processLogger = new Logger('Process');
+
 process.on('unhandledRejection', (reason) => {
-  console.error(JSON.stringify({
-    timestamp: new Date().toISOString(),
-    event: 'unhandledRejection',
-    reason: reason instanceof Error ? reason.stack || reason.message : reason,
-  }));
+  processLogger.error(
+    'Unhandled promise rejection',
+    reason instanceof Error ? reason.stack : undefined,
+    { event: 'unhandledRejection', reason: reason instanceof Error ? reason.message : reason },
+  );
 });
 
 bootstrap();

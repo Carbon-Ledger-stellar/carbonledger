@@ -98,7 +98,8 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  JWT_EXPIRES_IN: string = '1d';
+  /** Access-token lifetime; AuthService clamps anything longer to 15 minutes. */
+  JWT_EXPIRY: string = '15m';
 }
 
 /**

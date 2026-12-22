@@ -1,12 +1,63 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { colors, borderRadius, shadows } from "../styles/design-system";
-import { useFormValidation, ValidationRule } from "../hooks/useFormValidation";
+import { useFormValidation } from "../hooks/useFormValidation";
+import type { ValidationRule } from "../hooks/useFormValidation";
+import RegistryCombobox from "./RegistryCombobox";
+import { Select } from "./Select";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
-const METHODOLOGIES = ["VCS", "Gold Standard", "ACR", "CAR"];
+/** Searchable list of recognised carbon registries / methodologies. */
+const METHODOLOGIES = [
+  "VCS",
+  "Gold Standard",
+  "ACR",
+  "CAR",
+  "Plan Vivo",
+  "Social Carbon",
+  "Cercarbono",
+  "CDM",
+  "CORSIA",
+  "REDD+",
+  "CCB Standards",
+  "SD VISta",
+  "BioCarbon Fund",
+  "ISO 14064",
+  "ISO 14067",
+  "Woodland Carbon Code",
+  "Peatland Code",
+  "Carbon Farming Initiative",
+  "Soil Carbon Standard",
+  "Blue Carbon Standard",
+  "Natural Forest Standard",
+  "Australian Carbon Credit Units",
+  "China GHG Voluntary Emission Reduction",
+  "Korea Offset Credit",
+  "J-Credit Scheme",
+  "Alberta Emission Offset",
+  "British Columbia Offset Program",
+  "California Compliance Offset Program",
+  "RGGI",
+  "Chicago Climate Exchange",
+  "EcoRegistry",
+  "GoldPlus",
+  "W+ Standard",
+  "Biochar Carbon Standard",
+  "Cleaner Cookstoves Carbon Protocol",
+  "Energy Efficiency Standard",
+  "HFC Refrigerant Offset",
+  "Avoided Methane – Landfill",
+  "TREES",
+  "Wildlife Works Carbon",
+  "FSC Forest Carbon",
+  "CarbonFix Standard",
+  "Mexican Carbon Platform",
+  "BRS Carbon",
+  "Sustainable Forestry Initiative",
+  "CCBS Gold Level",
+];
 const COUNTRIES = [
   "Brazil", "Indonesia", "Kenya", "India", "Colombia",
   "Peru", "Congo", "Tanzania", "Mexico", "Vietnam",
@@ -76,10 +127,12 @@ const FIELD_RULES: Record<keyof FormState, ValidationRule[]> = {
 
 export default function ProjectRegistrationForm() {
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<FormState>(EMPTY);
-  const [docFile, setDocFile] = useState<File | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [docFile, setDocFile] = useState(null as File | null);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef(null as HTMLInputElement | null);
   const [uploading, setUploading] = useState(false);
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [status, setStatus] = useState("idle" as "idle" | "loading" | "success" | "error");
   const [message, setMessage] = useState("");
   const [showSummary, setShowSummary] = useState(false);
 
@@ -92,7 +145,7 @@ export default function ProjectRegistrationForm() {
     clearFieldError,
     clearErrors,
     setFieldError,
-  } = useFormValidation<FormState>({ fields: FIELD_RULES });
+  } = useFormValidation({ fields: FIELD_RULES });
 
   const set = (k: keyof FormState) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -128,6 +181,38 @@ export default function ProjectRegistrationForm() {
     const stepFields = ["documentsCid"] as (keyof FormState)[];
     const values = stepFields.reduce((acc, f) => ({ ...acc, [f]: form[f] }), {} as Record<keyof FormState, unknown>);
     return validateForm(values);
+  }
+
+  function selectDocFile(file: File | null) {
+    setDocFile(file);
+    clearErrors();
+  }
+
+  function openFilePicker() {
+    fileInputRef.current?.click();
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    selectDocFile(e.dataTransfer.files?.[0] ?? null);
+  }
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+  }
+
+  function handleDropZoneKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openFilePicker();
+    }
   }
 
   async function uploadToIPFS() {
@@ -275,50 +360,57 @@ export default function ProjectRegistrationForm() {
           </Field>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
             <Field label="Methodology" error={errors.methodology} fieldId="field-methodology">
-              <select
+              <RegistryCombobox
                 id="field-methodology"
-                aria-invalid={!!errors.methodology || undefined}
-                aria-describedby={errors.methodology ? "field-methodology-error" : undefined}
-                style={inputStyle(!!errors.methodology)} value={form.methodology} onChange={set("methodology")}
-                onBlur={() => handleBlur('methodology')}>
-                <option value="">Select...</option>
-                {METHODOLOGIES.map(m => <option key={m}>{m}</option>)}
-              </select>
+                value={form.methodology}
+                onChange={(v) => {
+                  setForm(f => ({ ...f, methodology: v }));
+                  if (errors.methodology) clearFieldError("methodology");
+                  validateFieldDebounced("methodology", v);
+                }}
+                onBlur={() => handleBlur("methodology")}
+                options={METHODOLOGIES}
+                placeholder="Search registries…"
+                ariaLabel="Methodology"
+                ariaDescribedBy={errors.methodology ? "field-methodology-error" : undefined}
+                hasError={!!errors.methodology}
+                required
+              />
             </Field>
             <Field label="Project Type" error={errors.projectType} fieldId="field-projectType">
-              <select
+              <Select
                 id="field-projectType"
-                aria-invalid={!!errors.projectType || undefined}
+                invalid={!!errors.projectType}
                 aria-describedby={errors.projectType ? "field-projectType-error" : undefined}
-                style={inputStyle(!!errors.projectType)} value={form.projectType} onChange={set("projectType")}
+                value={form.projectType} onChange={set("projectType")}
                 onBlur={() => handleBlur('projectType')}>
                 <option value="">Select...</option>
                 {PROJECT_TYPES.map(t => <option key={t}>{t}</option>)}
-              </select>
+              </Select>
             </Field>
           </div>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
             <Field label="Country" error={errors.country} fieldId="field-country">
-              <select
+              <Select
                 id="field-country"
-                aria-invalid={!!errors.country || undefined}
+                invalid={!!errors.country}
                 aria-describedby={errors.country ? "field-country-error" : undefined}
-                style={inputStyle(!!errors.country)} value={form.country} onChange={set("country")}
+                value={form.country} onChange={set("country")}
                 onBlur={() => handleBlur('country')}>
                 <option value="">Select...</option>
                 {COUNTRIES.map(c => <option key={c}>{c}</option>)}
-              </select>
+              </Select>
             </Field>
             <Field label="Vintage Year" error={errors.vintageYear} fieldId="field-vintageYear">
-              <select
+              <Select
                 id="field-vintageYear"
-                aria-invalid={!!errors.vintageYear || undefined}
+                invalid={!!errors.vintageYear}
                 aria-describedby={errors.vintageYear ? "field-vintageYear-error" : undefined}
-                style={inputStyle(!!errors.vintageYear)} value={form.vintageYear} onChange={set("vintageYear")}
+                value={form.vintageYear} onChange={set("vintageYear")}
                 onBlur={() => handleBlur('vintageYear')}>
                 <option value="">Select...</option>
                 {["2020","2021","2022","2023","2024","2025"].map(y => <option key={y}>{y}</option>)}
-              </select>
+              </Select>
             </Field>
           </div>
           <div className="prf-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
@@ -391,22 +483,40 @@ export default function ProjectRegistrationForm() {
             Upload your project methodology document, land title, or verification report as PDF.
             Files are stored on IPFS via Pinata.
           </p>
-          <Field label="Upload PDF Document" error={errors.documentsCid}>
-            <div style={{
-              border: `2px dashed ${errors.documentsCid ? colors.suspended.border : colors.neutral[300]}`,
-              borderRadius: borderRadius.lg, padding: "1.5rem", textAlign: "center",
-              background: colors.surfaceAlt,
-            }}>
-              <input type="file" accept=".pdf" id="doc-upload"
+          <Field label="Upload PDF Document" error={errors.documentsCid} fieldId="field-documentsCid">
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Document drop zone. Press Enter or Space to browse files, or drag and drop a PDF here."
+              aria-describedby={errors.documentsCid ? "doc-upload-instructions field-documentsCid-error" : "doc-upload-instructions"}
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onKeyDown={handleDropZoneKeyDown}
+              onClick={e => { if (e.target === e.currentTarget) openFilePicker(); }}
+              style={{
+                border: `2px dashed ${errors.documentsCid ? colors.suspended.border : isDragging ? colors.primary[500] : colors.neutral[300]}`,
+                borderRadius: borderRadius.lg, padding: "1.5rem", textAlign: "center",
+                background: isDragging ? colors.primary[50] : colors.surfaceAlt,
+                cursor: "pointer",
+              }}>
+              <input ref={fileInputRef} type="file" accept=".pdf" id="field-documentsCid"
+                aria-invalid={!!errors.documentsCid || undefined}
+                aria-describedby={errors.documentsCid ? "field-documentsCid-error" : undefined}
                 style={{ display: "none" }}
-                onChange={e => { setDocFile(e.target.files?.[0] ?? null); clearErrors(); }} />
-              <label htmlFor="doc-upload" style={{ cursor: "pointer" }}>
-                {docFile ? (
-                  <span style={{ color: colors.primary[700], fontWeight: 600 }}>📄 {docFile.name}</span>
-                ) : (
-                  <span style={{ color: colors.neutral[400] }}>Click to select a PDF file</span>
-                )}
-              </label>
+                onChange={e => selectDocFile(e.target.files?.[0] ?? null)} />
+              <p id="doc-upload-instructions" style={{ color: colors.neutral[500], fontSize: "0.8rem", margin: "0 0 0.75rem" }}>
+                Drag and drop a PDF file here, or press Enter or Space to browse files.
+              </p>
+              {docFile ? (
+                <span style={{ color: colors.primary[700], fontWeight: 600 }}>📄 {docFile.name}</span>
+              ) : (
+                <span style={{ color: colors.neutral[400] }}>No file selected</span>
+              )}
+              <button type="button" onClick={openFilePicker}
+                style={{ ...btnStyle(colors.primary[600]), marginTop: "0.75rem", display: "block", width: "100%" }}>
+                Browse files
+              </button>
               {docFile && !form.documentsCid && (
                 <button type="button" onClick={uploadToIPFS} disabled={uploading}
                   style={{ ...btnStyle(colors.primary[600]), marginTop: "0.75rem", display: "block", width: "100%" }}>
@@ -425,8 +535,11 @@ export default function ProjectRegistrationForm() {
             <span style={{ color: colors.neutral[400], fontSize: "0.8rem" }}>or paste CID directly</span>
             <div style={{ flex: 1, height: 1, background: colors.neutral[200] }} />
           </div>
-          <Field label="IPFS CID" error={!docFile ? errors.documentsCid : undefined}>
-            <input style={inputStyle(!!errors.documentsCid && !docFile)}
+          <Field label="IPFS CID" error={!docFile ? errors.documentsCid : undefined} fieldId="field-documentsCid-text">
+            <input id="field-documentsCid-text"
+              aria-invalid={(!!errors.documentsCid && !docFile) || undefined}
+              aria-describedby={errors.documentsCid && !docFile ? "field-documentsCid-text-error" : undefined}
+              style={inputStyle(!!errors.documentsCid && !docFile)}
               value={form.documentsCid} onChange={set("documentsCid")}
               onBlur={() => handleBlur("documentsCid")}
               placeholder="Qm... or bafy..." />

@@ -358,6 +358,8 @@ export class MarketplaceService {
           seller: listing.seller,
           amount: dto.amount,
           pricePerCredit: listing.pricePerCredit,
+          amountRemaining: newAmount,
+          listingStatus: newStatus,
           txHash,
           vintageYear: listing.vintageYear,
           methodology: listing.methodology,

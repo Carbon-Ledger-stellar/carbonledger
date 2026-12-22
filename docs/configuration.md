@@ -388,12 +388,14 @@ Used to deploy and initialize contracts and perform admin operations (verifier l
 
 | Property | Value |
 |----------|-------|
-| **Description** | Lifetime of access tokens issued by the backend. |
+| **Description** | Lifetime of access tokens issued by the backend. Values longer than 15 minutes are clamped to 15 minutes by `AuthService`. |
 | **Type** | duration string (`ms` library format) |
-| **Default** | `7d` |
-| **Example** | `JWT_EXPIRY=7d` |
+| **Default** | `15m` |
+| **Example** | `JWT_EXPIRY=15m` |
 | **Required** | No |
-| **Allowed formats** | `7d` (7 days), `1h` (1 hour), `30m` (30 minutes), `86400000` (ms integer) |
+| **Allowed formats** | `15m` (15 minutes), `5m`, `900s`; anything above `15m` is capped |
+
+> **Refresh tokens:** Opaque refresh tokens are delivered in an HTTP-only cookie, expire after **7 days** of inactivity, and are rotated on every call to `POST /api/v1/auth/refresh` (reuse of an old token revokes the whole token family). Logged-out access tokens are blacklisted by `jti` and rejected by `JwtStrategy` and `RolesGuard` on every authenticated request.
 
 ---
 

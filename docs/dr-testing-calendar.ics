@@ -1,0 +1,98 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//CarbonLedger//DR Testing Schedule//EN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:CarbonLedger DR Tests
+BEGIN:VEVENT
+UID:dr-test-q1@carbonledger
+DTSTAMP:20261218T000000Z
+DTSTART:20270114T100000Z
+DTEND:20270114T120000Z
+RRULE:FREQ=YEARLY;BYMONTH=1;BYDAY=2TH
+SUMMARY:Q1 DR Test: Database Failover
+DESCRIPTION:Quarterly disaster recovery test. Procedure and pass/fail crite
+ ria: docs/DR_TESTING_SCHEDULE.md. Record results with docs/templates/DR_TE
+ ST_RESULTS_TEMPLATE.md within 48 hours. Backup window: following Thursday.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q1 DR Test: Database Failover: send Save the Date and reserve i
+ nfrastructure (6 weeks out)
+TRIGGER:-P42D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q1 DR Test: Database Failover: final participant walkthrough (1
+  week out)
+TRIGGER:-P7D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dr-test-q2@carbonledger
+DTSTAMP:20261218T000000Z
+DTSTART:20270408T180000Z
+DTEND:20270408T210000Z
+RRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=2TH
+SUMMARY:Q2 DR Test: Full System Failover
+DESCRIPTION:Quarterly disaster recovery test. Procedure and pass/fail crite
+ ria: docs/DR_TESTING_SCHEDULE.md. Record results with docs/templates/DR_TE
+ ST_RESULTS_TEMPLATE.md within 48 hours. Backup window: following Thursday.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q2 DR Test: Full System Failover: send Save the Date and reserv
+ e infrastructure (6 weeks out)
+TRIGGER:-P42D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q2 DR Test: Full System Failover: final participant walkthrough
+  (1 week out)
+TRIGGER:-P7D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dr-test-q3@carbonledger
+DTSTAMP:20261218T000000Z
+DTSTART:20270708T020000Z
+DTEND:20270708T043000Z
+RRULE:FREQ=YEARLY;BYMONTH=7;BYDAY=2TH
+SUMMARY:Q3 DR Test: Data Integrity & PITR
+DESCRIPTION:Quarterly disaster recovery test. Procedure and pass/fail crite
+ ria: docs/DR_TESTING_SCHEDULE.md. Record results with docs/templates/DR_TE
+ ST_RESULTS_TEMPLATE.md within 48 hours. Backup window: following Thursday.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q3 DR Test: Data Integrity & PITR: send Save the Date and reser
+ ve infrastructure (6 weeks out)
+TRIGGER:-P42D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q3 DR Test: Data Integrity & PITR: final participant walkthroug
+ h (1 week out)
+TRIGGER:-P7D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:dr-test-q4@carbonledger
+DTSTAMP:20261218T000000Z
+DTSTART:20271014T220000Z
+DTEND:20271015T020000Z
+RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=2TH
+SUMMARY:Q4 DR Test: Full Production Simulation
+DESCRIPTION:Quarterly disaster recovery test. Procedure and pass/fail crite
+ ria: docs/DR_TESTING_SCHEDULE.md. Record results with docs/templates/DR_TE
+ ST_RESULTS_TEMPLATE.md within 48 hours. Backup window: following Thursday.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q4 DR Test: Full Production Simulation: send Save the Date and 
+ reserve infrastructure (6 weeks out)
+TRIGGER:-P42D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Q4 DR Test: Full Production Simulation: final participant walkt
+ hrough (1 week out)
+TRIGGER:-P7D
+END:VALARM
+END:VEVENT
+END:VCALENDAR

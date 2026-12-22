@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { PauseConfirmModalProps } from './types';
+import { useScrollLock } from '../../hooks/useScrollLock';
 
 export const PauseConfirmModal: React.FC<PauseConfirmModalProps> = ({
   isOpen,
@@ -29,6 +30,8 @@ export const PauseConfirmModal: React.FC<PauseConfirmModalProps> = ({
       }, 50);
     }
   }, [isOpen]);
+
+  useScrollLock(isOpen);
 
   // Focus trap and Escape listener
   useEffect(() => {

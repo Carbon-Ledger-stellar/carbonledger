@@ -10,10 +10,17 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
+
 jobs:
   browser-compatibility:
     name: "Playwright — ${{ matrix.project }}"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
 
     strategy:
       # Don't cancel other combinations when one fails — we want the full matrix.
@@ -28,10 +35,10 @@ jobs:
           - brave-xbull
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -80,7 +87,7 @@ jobs:
       # Always upload report artifacts — even on failure — so the matrix outcome
       # is visible in the PR check summary and inline annotations.
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: playwright-report-${{ matrix.project }}
@@ -91,7 +98,7 @@ jobs:
 
       # Parse the JUnit XML for inline PR annotations
       - name: Annotate test results
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always()
         with:
           name: "Playwright ${{ matrix.project }}"
@@ -105,6 +112,9 @@ jobs:
   mobile-pause-ui:
     name: "Mobile Pause UI — ${{ matrix.device }}"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
 
     strategy:
       fail-fast: false
@@ -126,10 +136,10 @@ jobs:
             project: mobile-galaxy-tab-s4
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -156,7 +166,7 @@ jobs:
             --reporter=list,html,junit
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: playwright-report-mobile-${{ matrix.device }}
@@ -166,7 +176,7 @@ jobs:
           retention-days: 14
 
       - name: Annotate test results
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always()
         with:
           name: "Mobile Pause UI ${{ matrix.device }}"

@@ -54,6 +54,7 @@ describe('MailService', () => {
       expect(mockQueue.add).toHaveBeenCalledWith(
         MailEvent.WELCOME,
         expect.objectContaining({ to: 'user@example.com', logId: 'log-1' }),
+        expect.objectContaining({ attempts: 3 }),
       );
     });
   });
@@ -108,6 +109,7 @@ describe('MailService', () => {
       expect(mockQueue.add).toHaveBeenCalledWith(
         MailEvent.ERROR_ALERT,
         expect.objectContaining({ to: 'admin@carbonledger.io' }),
+        expect.objectContaining({ attempts: 3 }),
       );
       delete process.env.ADMIN_ALERT_EMAIL;
     });

@@ -176,7 +176,7 @@ describe('MarketplaceSearchService', () => {
       const [selectSQL, ...args] = calls[0];
       expect(selectSQL).toContain('= ANY(');
       expect(selectSQL).toContain('::text[]');
-      expect(args).toContain(jasmine?.arrayContaining?.(['VCS', 'Gold Standard']) ?? expect.arrayContaining(['VCS', 'Gold Standard']));
+      expect(args).toContainEqual(['VCS', 'Gold Standard']);
     });
 
     it('applies vintage facet as ANY($n::int[])', async () => {

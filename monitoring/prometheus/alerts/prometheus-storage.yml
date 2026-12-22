@@ -1,0 +1,68 @@
+# Prometheus storage capacity alerts (#1806)
+#
+# Prometheus keeps 15 days of metrics (--storage.tsdb.retention.time=15d) on a
+# 50Gi volume, with a hard size cap of 40GB (--storage.tsdb.retention.size).
+# These alerts fire before either the volume or the size cap is reached, so
+# metrics needed for post-incident review are not silently dropped early.
+# Sizing notes: monitoring/prometheus/README.md.
+#
+# Keep in sync with the copy embedded in deploy/kubernetes/prometheus.yaml
+# (enforced by tests/infra/test_devops_hardening.py).
+groups:
+  - name: prometheus-storage
+    rules:
+      - alert: PrometheusStorageVolumeAbove80Percent
+        expr: |
+          (
+            kubelet_volume_stats_used_bytes{persistentvolumeclaim=~"prometheus-data-prometheus-.*"}
+            /
+            kubelet_volume_stats_capacity_bytes{persistentvolumeclaim=~"prometheus-data-prometheus-.*"}
+          ) > 0.80
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+          service: prometheus
+        annotations:
+          summary: "Prometheus volume {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
+          description: |
+            The Prometheus data volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is above 80%
+            of its capacity. If it fills up, Prometheus stops ingesting samples and metrics needed for
+            incident review are lost. Resize the PVC or lower the retention.
+          runbook_url: "https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/monitoring/prometheus/README.md#storage-alerts"
+
+      - alert: PrometheusTSDBAbove80PercentOfRetentionSize
+        expr: |
+          (
+            prometheus_tsdb_storage_blocks_bytes
+            /
+            (prometheus_tsdb_retention_limit_bytes > 0)
+          ) > 0.80
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+          service: prometheus
+        annotations:
+          summary: "Prometheus TSDB on {{ $labels.instance }} is {{ $value | humanizePercentage }} of its retention size limit"
+          description: |
+            Persisted TSDB blocks are above 80% of --storage.tsdb.retention.size. Once the limit is hit
+            Prometheus deletes the oldest blocks, so less than the configured 15 days of history will be
+            available for post-incident analysis. Check for a cardinality increase or grow the volume.
+          runbook_url: "https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/monitoring/prometheus/README.md#storage-alerts"
+
+      - alert: PrometheusStorageVolumeFillingUp
+        expr: |
+          predict_linear(
+            kubelet_volume_stats_available_bytes{persistentvolumeclaim=~"prometheus-data-prometheus-.*"}[6h],
+            4 * 24 * 3600
+          ) < 0
+        for: 1h
+        labels:
+          severity: warning
+          team: platform
+          service: prometheus
+        annotations:
+          summary: "Prometheus volume {{ $labels.persistentvolumeclaim }} is predicted to fill within 4 days"
+          description: "At the current growth rate the Prometheus data volume will run out of space within 4 days."
+          runbook_url: "https://github.com/Carbon-Ledger-stellar/carbonledger/blob/main/monitoring/prometheus/README.md#storage-alerts"

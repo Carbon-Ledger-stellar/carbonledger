@@ -10,7 +10,7 @@ interface TooltipProps {
 export default function Tooltip({ content, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const id = useId();
-  const containerRef = useRef<HTMLSpanElement>(null);
+  const containerRef = useRef(null as HTMLSpanElement | null);
 
   // Close on Escape
   useEffect(() => {

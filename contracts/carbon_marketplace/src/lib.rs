@@ -55,6 +55,8 @@ pub enum CarbonError {
     EmergencyPaused = 27,
     ReentrancyDetected = 28,
     ListingExpired = 29,
+    /// The listing has been frozen by governance/admin recovery.
+    ListingFrozen = 30,
 }
 
 #[contracttype]
@@ -67,6 +69,8 @@ pub enum DataKey {
     CreditContract,
     Treasury,
     SuspendedProject(String),
+    /// Governance/admin recovery flag freezing a single listing.
+    FrozenListing(String),
     ContractVersion,
     UpgradeHistory,
     FeeConfig,
@@ -469,6 +473,75 @@ impl CarbonMarketplaceContract {
         Ok(())
     }
 
+    /// Lift a project suspension, restoring normal listing/purchase behaviour.
+    /// Admin-only and callable while the contract is paused.
+    pub fn unsuspend_project(
+        env: Env,
+        admin: Address,
+        project_id: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        env.storage()
+            .persistent()
+            .remove(&DataKey::SuspendedProject(project_id.clone()));
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("mkt_unsus")),
+            project_id,
+        );
+        Ok(())
+    }
+
+    /// Freeze a single listing (governance/admin recovery action). Blocks
+    /// purchases and delisting without deleting any listing data. Callable
+    /// while the contract is paused.
+    pub fn freeze_listing(
+        env: Env,
+        admin: Address,
+        listing_id: String,
+        reason: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        let _listing = Self::load_listing(&env, &listing_id)?;
+        env.storage()
+            .persistent()
+            .set(&DataKey::FrozenListing(listing_id.clone()), &true);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("lst_frz")),
+            (listing_id, admin, reason, env.ledger().timestamp()),
+        );
+        Ok(())
+    }
+
+    /// Unfreeze a listing, restoring normal trading. Admin-only and callable
+    /// while the contract is paused.
+    pub fn unfreeze_listing(
+        env: Env,
+        admin: Address,
+        listing_id: String,
+        reason: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        env.storage()
+            .persistent()
+            .remove(&DataKey::FrozenListing(listing_id.clone()));
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("lst_unf")),
+            (listing_id, admin, reason, env.ledger().timestamp()),
+        );
+        Ok(())
+    }
+
+    /// Returns `true` if a listing is currently frozen.
+    pub fn is_listing_frozen(env: Env, listing_id: String) -> bool {
+        env.storage()
+            .persistent()
+            .get::<DataKey, bool>(&DataKey::FrozenListing(listing_id))
+            .unwrap_or(false)
+    }
+
     pub fn set_oracle_contract(
         env: Env,
         admin: Address,
@@ -646,6 +719,14 @@ impl CarbonMarketplaceContract {
         Self::require_not_paused(&env)?;
 
         let mut listing = Self::load_listing(&env, &listing_id)?;
+        if env
+            .storage()
+            .persistent()
+            .get::<DataKey, bool>(&DataKey::FrozenListing(listing_id.clone()))
+            .unwrap_or(false)
+        {
+            return Err(CarbonError::ListingFrozen);
+        }
         if listing.seller != seller {
             return Err(CarbonError::UnauthorizedVerifier);
         }
@@ -699,6 +780,50 @@ impl CarbonMarketplaceContract {
         Ok(())
     }
 
+    /// Indefinite emergency pause (admin only, idempotent).
+    pub fn pause(env: Env, admin: Address) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        env.storage().persistent().set(&DataKey::PauseEnabled, &true);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &u64::MAX);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("paused")),
+            PausedEvent {
+                admin,
+                paused_at: env.ledger().timestamp(),
+                reason: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// Alias for `unpause_operations`, provided for a uniform API.
+    pub fn unpause(env: Env, admin: Address) -> Result<(), CarbonError> {
+        Self::unpause_operations(env, admin)
+    }
+
+    /// Returns the effective pause state (timed or indefinite).
+    pub fn get_pause_state(env: Env) -> bool {
+        let paused: bool = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseEnabled)
+            .unwrap_or(false);
+        let until: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseUntil)
+            .unwrap_or(0);
+        paused && (until == u64::MAX || until > env.ledger().timestamp())
+    }
+
+    /// Returns `true` if the contract is currently paused.
+    pub fn is_paused(env: Env) -> bool {
+        Self::get_pause_state(env)
+    }
+
     pub fn set_vintage_year_bounds(
         env: Env,
         admin: Address,
@@ -746,6 +871,16 @@ impl CarbonMarketplaceContract {
         }
 
         let mut listing = Self::load_listing(&env, &listing_id)?;
+
+        if env
+            .storage()
+            .persistent()
+            .get::<DataKey, bool>(&DataKey::FrozenListing(listing_id.clone()))
+            .unwrap_or(false)
+        {
+            Self::release_lock(&env);
+            return Err(CarbonError::ListingFrozen);
+        }
 
         // ── Oracle Benchmark Price Freshness Check (#587) ────────────────────
         if let Some(oracle_address) = env
@@ -939,6 +1074,15 @@ impl CarbonMarketplaceContract {
             }
 
             let listing = Self::load_listing(&env, &listing_id)?;
+            if env
+                .storage()
+                .persistent()
+                .get::<DataKey, bool>(&DataKey::FrozenListing(listing_id.clone()))
+                .unwrap_or(false)
+            {
+                Self::release_lock(&env);
+                return Err(CarbonError::ListingFrozen);
+            }
             if listing.status == ListingStatus::Delisted || listing.status == ListingStatus::Sold {
                 Self::release_lock(&env);
                 return Err(CarbonError::ListingNotFound);

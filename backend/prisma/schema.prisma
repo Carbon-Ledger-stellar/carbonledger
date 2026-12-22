@@ -9,6 +9,10 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// A registered carbon offset project. Mirrors the on-chain carbon_registry
+/// entry; written by ProjectsService and the event indexer, read by the
+/// marketplace, stats and public API. Soft-deleted via deletedAt/retentionUntil;
+/// every change is versioned into CarbonProjectHistory.
 model CarbonProject {
   id                  String   @id @default(cuid())
   projectId           String   @unique
@@ -62,6 +66,9 @@ model CarbonProject {
   @@index([started_at, ended_at])
 }
 
+/// A batch of credits minted for one project vintage with a contiguous serial
+/// range. Created on mint (CreditsService / indexer); status moves through
+/// Active → Listed/Sold/Retired. Versioned into CreditBatchHistory.
 model CreditBatch {
   id          String   @id @default(cuid())
   batchId     String   @unique
@@ -85,6 +92,8 @@ model CreditBatch {
   ipfsFiles   IPFSFile[]
 
   @@index([projectId, vintageYear, status])
+  // Single-column index for `WHERE "projectId" = $1` project queries (#1692)
+  @@index([projectId], map: "credits_project_id_idx")
   @@index([deletedAt])
   // Performance optimization index for batch lookups
   @@index([projectId, status])  // Optimize batch queries by project and status
@@ -95,6 +104,10 @@ model CreditBatch {
   @@index([batchId])
 }
 
+/// One permanent retirement of credits from a batch, including the retired
+/// serial numbers and the certificate pipeline state (certificateStatus).
+/// Written by RetirementsService and the event indexer; drives certificate
+/// generation and the retirement.confirmed webhook/subscription.
 model RetirementRecord {
   id               String   @id @default(cuid())
   retirementId     String   @unique
@@ -150,6 +163,9 @@ model RetirementRecord {
   @@index([started_at, ended_at])
 }
 
+/// Zero-knowledge proof that a retirement was made for a committed beneficiary
+/// without revealing it. Created by ZkProofService; nullifier prevents the same
+/// proof being reused.
 model ZkRetirementProof {
   id                     String   @id @default(cuid())
   retirementId           String
@@ -168,6 +184,8 @@ model ZkRetirementProof {
   @@index([retiredByHash])
 }
 
+/// Signed retirement certificate issued for a RetirementRecord, pinned to IPFS.
+/// Written by the certificate processor; served by GET /certificates.
 model RetirementCertificate {
   id          String   @id @default(cuid())
   retirementId String
@@ -195,6 +213,9 @@ model RetirementCertificate {
   @@index([vintageYear])
 }
 
+/// A seller's offer of credits from a batch at a fixed price per credit.
+/// Written by MarketplaceService (create/purchase/delist) and the indexer;
+/// read by marketplace search. Admins can pause individual listings.
 model MarketListing {
   id              String   @id @default(cuid())
   listingId       String   @unique
@@ -233,6 +254,9 @@ model MarketListing {
   @@index([is_paused, paused_at])
 }
 
+/// Verified sequestration figures for one project and reporting period,
+/// submitted by the oracle (satellite monitoring). One row per
+/// (projectId, period); updates CarbonProject.lastMonitoringAt.
 model MonitoringData {
   id               String   @id @default(cuid())
   projectId        String
@@ -248,6 +272,9 @@ model MonitoringData {
   @@unique([projectId, period])
 }
 
+/// Idempotent off-chain record of a monitoring or price submission queued for
+/// the Soroban oracle contract. Keyed by idempotencyKey; QueueProcessor updates
+/// status/txHash as the BullMQ job runs.
 model OracleJob {
   id               String    @id @default(cuid())
   idempotencyKey   String    @unique  // projectId:period or methodology:vintageYear
@@ -270,6 +297,8 @@ model OracleJob {
   @@index([projectId])
 }
 
+/// Progress cursor and status of OracleSyncService, which pulls oracle data
+/// from the chain into MonitoringData. Effectively a single row.
 model OracleSyncState {
   id                String    @id @default(cuid())
   lastSyncedAt      DateTime  @default(now())
@@ -283,6 +312,9 @@ model OracleSyncState {
   @@unique([id])
 }
 
+/// An account identified by its Stellar public key. Created on first wallet
+/// login; role is authoritative here (never trusted from the JWT). Soft-deleted
+/// for GDPR with deletedAt/retentionUntil.
 model User {
   id                      String                   @id @default(cuid())
   publicKey               String                   @unique
@@ -294,11 +326,30 @@ model User {
   retentionUntil          DateTime?
   createdAt               DateTime                 @default(now())
   notificationPreferences NotificationPreference?
+  passwordResetTokens     PasswordResetToken[]
 
   @@index([deletedAt])
   @@index([retentionUntil])
 }
 
+/// Single-use password reset tokens. Tokens expire 1 hour after creation
+/// (issue #1670) and are invalidated (usedAt set) after a successful reset.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Per-user email notification opt-ins and locale. Read by
+/// NotificationsService before sending; one row per user.
 model NotificationPreference {
   id                  String   @id @default(cuid())
   userId              String   @unique
@@ -312,6 +363,8 @@ model NotificationPreference {
   user User @relation(fields: [userId], references: [id])
 }
 
+/// Delivery log of every transactional email sent by MailService / the mail
+/// queue processor, for retries and support investigations.
 model EmailLog {
   id        String    @id @default(cuid())
   to        String
@@ -328,6 +381,9 @@ model EmailLog {
   @@index([status])
 }
 
+/// General-purpose, hash-chained audit trail of user and system actions
+/// (previousHash → entryHash). Written by AuditService; entries older than six
+/// months are compressed into archived_audit_logs.
 model AuditLog {
   id           String   @id @default(cuid())
   userId       String?
@@ -354,6 +410,8 @@ model AuditLog {
   @@index([userId, timestamp])
 }
 
+/// Singleton cursor (id = "singleton") holding the last Soroban ledger the
+/// event indexer has processed.
 model SyncMetadata {
   id                String   @id @default("singleton")
   lastIndexedLedger Int      @default(0)
@@ -377,6 +435,9 @@ model ProcessedLedgerRange {
   @@index([endLedger])
 }
 
+/// Legacy persisted job record (queue, payload, status). Not written by the
+/// current backend, which keeps job state in BullMQ/Redis and dead-letters
+/// failures to DeadLetterJob; kept for historical rows.
 model Job {
   id          String    @id @default(cuid())
   queue       String
@@ -393,6 +454,9 @@ model Job {
   @@index([type])
 }
 
+/// Every file uploaded to IPFS (project documents, certificates, batch
+/// metadata) with its pin status and the entity it belongs to. Written by
+/// IpfsUploadService.
 model IPFSFile {
   id              String   @id @default(cuid())
   cid             String
@@ -416,6 +480,9 @@ model IPFSFile {
   @@index([pinStatus])
 }
 
+/// Application from an organisation to become an accredited verifier.
+/// Reviewed by admins through VerifiersService; approval grants the verifier
+/// role on-chain.
 model VerifierApplication {
   id               String    @id @default(cuid())
   publicKey        String    @unique
@@ -432,6 +499,8 @@ model VerifierApplication {
   updatedAt        DateTime  @updatedAt
 }
 
+/// Fee paid on-chain by a verifier for each project attestation
+/// (Verified/Rejected). One row per transaction, used for verifier accounting.
 model VerifierAttestationFee {
   id                String   @id @default(cuid())
   verifierPublicKey String
@@ -445,6 +514,9 @@ model VerifierAttestationFee {
   @@index([projectId])
 }
 
+/// Oracle price update held for manual approval because it deviates too far
+/// from the previous price. Created by OracleService.holdPriceUpdate and
+/// approved/rejected by an admin.
 model PriceApproval {
   id           String   @id @default(cuid())
   methodology  String
@@ -457,6 +529,8 @@ model PriceApproval {
   updatedAt    DateTime @updatedAt
 }
 
+/// Key/value store for runtime admin settings: pause flags, feature toggles and
+/// experiment state (keys "experiment:<key>").
 model AdminConfig {
   key       String   @id
   value     String
@@ -520,6 +594,8 @@ model IdempotencyRecord {
   @@index([createdAt])
 }
 
+/// API key issued to an external organisation for the public API. Checked by
+/// ApiKeyGuard on every public-API request.
 model ApiKey {
   id               String   @id @default(cuid())
   key              String   @unique
@@ -531,6 +607,8 @@ model ApiKey {
   @@index([key])
 }
 
+/// Outcome of each Soroban contract call made by the backend. Read by
+/// MonitoringService to compute submission success rates for alerting.
 model SorobanSubmission {
   id         String   @id @default(cuid())
   contractId String
@@ -543,6 +621,8 @@ model SorobanSubmission {
   @@index([createdAt])
 }
 
+/// Outcome of each oracle data update (verification, price, satellite). Read
+/// by MonitoringService to alert on oracle staleness/failures.
 model OracleUpdate {
   id        String   @id @default(cuid())
   dataType  String   // "verification" | "price" | "satellite"
@@ -703,6 +783,8 @@ model RetirementRecordHistory {
   @@index([ended_at])
 }
 
+/// Satellite data provider allowed to push monitoring webhooks, with the HMAC
+/// key used to authenticate them. Read by oracle/satellite_monitor.py.
 model SatelliteWebhookProvider {
   id          String   @id @default(cuid())
   providerId  String   @unique

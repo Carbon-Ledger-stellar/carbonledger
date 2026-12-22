@@ -11,7 +11,7 @@ import { useLocaleFormatters } from "../../lib/i18n/format";
 import { joinListingsWithProjects } from "../../lib/map-utils";
 import { colors } from "../../styles/design-system";
 import MarketplaceFilter, { FilterState, EMPTY_FILTERS, filtersFromParams } from "../../components/MarketplaceFilter";
-import RefinementPanel, { RefinementState, EMPTY_REFINEMENTS, refinementsFromParams, isRefinementsEmpty } from "../../components/RefinementPanel";
+import RefinementPanel, { RefinementState, EMPTY_REFINEMENTS, refinementsFromParams, isRefinementsEmpty, deriveVintageBounds } from "../../components/RefinementPanel";
 import MarketplaceSortControls from "../../components/MarketplaceSortControls";
 import ComparisonTray, { MAX_COMPARISON_ITEMS } from "../../components/ComparisonTray";
 import VirtualizedList from "../../components/VirtualizedList";
@@ -20,6 +20,7 @@ import Toast, { useToast } from "../../components/Toast";
 import Highlight from "../../components/Highlight";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import MarketplaceError from "../../components/MarketplaceError";
+import { EmptyState } from "../../components/EmptyState";
 import { PauseBanner } from "../../components/pause";
 import PausedOperationButton from "../../components/PausedOperationButton";
 import { usePauseWebSocket } from "../../lib/realtime/usePauseWebSocket";
@@ -108,6 +109,12 @@ function MarketplaceContent() {
     limit:        100,
   });
   const listings = data?.listings ?? [];
+
+  // Available vintage year bounds derived from the loaded listings.
+  const vintageBounds = useMemo(
+    () => deriveVintageBounds(listings.map(l => l.vintageYear)),
+    [listings]
+  );
 
   // Suggestion pool for the search autocomplete — project names, countries, and
   // methodologies seen in the current listings, deduped. Filtering happens
@@ -278,7 +285,7 @@ function MarketplaceContent() {
         <div className="marketplace-layout" style={{ marginTop: "1.5rem", display: "grid", gridTemplateColumns: "240px 1fr", gap: "1.5rem", alignItems: "start" }}>
 
           {/* Sidebar: RefinementPanel */}
-          <RefinementPanel refinements={refinements} onChange={setRefinements} />
+          <RefinementPanel refinements={refinements} onChange={setRefinements} vintageBounds={vintageBounds} />
 
           {/* Main content */}
           <div>
@@ -304,30 +311,30 @@ function MarketplaceContent() {
                   <LoadingSkeleton variant="MarketplaceItem" count={6} />
                 </div>
               ) : !visibleListings.length ? (
-                <div style={{ textAlign: "center", padding: "4rem 2rem", background: colors.surfaceAlt, borderRadius: "1rem" }}>
-                  <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>🔍</div>
-                  <p style={{ color: colors.neutral[900], fontWeight: 700, fontSize: "1.25rem", margin: "0 0 0.5rem" }}>
-                    {hasActiveFilters ? t("noMatchTitle") : t("noListingsTitle")}
-                  </p>
-                  <p style={{ color: colors.neutral[500], fontSize: "0.875rem", marginBottom: "2rem" }}>
-                    {hasActiveFilters ? t("noMatchMessage") : t("noListingsMessage")}
-                  </p>
+                <div>
+                  <EmptyState
+                    illustration="search"
+                    title={hasActiveFilters ? t("noMatchTitle") : t("noListingsTitle")}
+                    description={hasActiveFilters ? t("noMatchMessage") : t("noListingsMessage")}
+                  />
                   {hasActiveFilters && (
-                    <button
-                      onClick={handleClearAllFilters}
-                      style={{
-                        padding: "0.75rem 1.5rem",
-                        border: "none",
-                        borderRadius: "0.5rem",
-                        background: colors.primary[600],
-                        color: "#fff",
-                        fontSize: "0.875rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {t("clearFilters")}
-                    </button>
+                    <div style={{ textAlign: "center", marginTop: "1rem" }}>
+                      <button
+                        onClick={handleClearAllFilters}
+                        style={{
+                          padding: "0.75rem 1.5rem",
+                          border: "none",
+                          borderRadius: "0.5rem",
+                          background: colors.primary[600],
+                          color: "#fff",
+                          fontSize: "0.875rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {t("clearFilters")}
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (

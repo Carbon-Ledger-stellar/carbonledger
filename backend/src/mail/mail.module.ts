@@ -10,6 +10,12 @@ import { PrismaService } from '../prisma.service';
   imports: [
     BullModule.registerQueue({
       name: MAIL_QUEUE,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 2000 },
+        removeOnComplete: { age: 3600, count: 1000 },
+        removeOnFail: { age: 86400 },
+      },
     }),
   ],
   providers: [MailService, MailProcessor, PdfService, PrismaService],

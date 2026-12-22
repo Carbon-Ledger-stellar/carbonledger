@@ -7,7 +7,7 @@ import {
   FilteredRatioSampler,
   TRACE_CONTEXT_FIELD,
 } from './tracing';
-import { SamplingDecision } from '@opentelemetry/sdk-trace-base';
+import { SamplingDecision } from '@opentelemetry/sdk-trace';
 
 describe('Tracing Telemetry Module', () => {
   afterEach(async () => {

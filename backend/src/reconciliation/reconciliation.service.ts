@@ -100,14 +100,15 @@ export class ReconciliationService {
     });
 
     const retiredAmount = retirementRecords.reduce((acc, item) => acc + Number(item.amount), 0);
-    const onChainRetired = retiredAmount > 0 && batch.status === 'Active';
     const dbRetired = batch.status === 'FullyRetired' || batch.status === 'PartiallyRetired';
 
-    if (onChainRetired && dbRetired) {
+    // Retirement evidence exists on-chain but the DB still says Active.
+    if (retiredAmount > 0 && batch.status === 'Active') {
       return 'db_active_on_chain_retired' as const;
     }
 
-    if (!onChainRetired && batch.status === 'FullyRetired') {
+    // DB says fully retired, yet no retirement evidence exists on-chain.
+    if (retiredAmount === 0 && batch.status === 'FullyRetired') {
       return 'db_retired_on_chain_active' as const;
     }
 

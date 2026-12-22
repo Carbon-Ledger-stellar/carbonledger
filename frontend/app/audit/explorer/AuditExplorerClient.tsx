@@ -557,7 +557,6 @@ export default function AuditExplorerClient() {
               style={{
                 flex: 1,
                 border: "none",
-                outline: "none",
                 fontSize: "1rem",
                 color: colors.neutral[900],
                 background: "transparent",

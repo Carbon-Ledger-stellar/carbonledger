@@ -11,10 +11,12 @@ import {
   DefaultValuePipe,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { WebhookService } from './webhook.service';
 import { CreateWebhookSubscriptionDto } from './webhook.dto';
-import { Roles } from '../auth/decorators';
+import { Roles, Public } from '../auth/decorators';
+import { StellarWebhookGuard } from './stellar-webhook.guard';
 
 @Controller('webhooks')
 export class WebhookController {
@@ -30,6 +32,22 @@ export class WebhookController {
   @Roles('corporation', 'admin')
   subscribe(@Body() dto: CreateWebhookSubscriptionDto) {
     return this.webhookService.subscribe(dto);
+  }
+
+  /**
+   * Inbound Stellar event webhook.
+   *
+   * Authenticated by HMAC-SHA256 signature (WEBHOOK_SECRET) plus a ±5 minute
+   * timestamp window; unsigned, invalid or replayed requests get a 401.
+   *
+   * POST /api/v1/webhooks/stellar
+   */
+  @Post('stellar')
+  @Public()
+  @UseGuards(StellarWebhookGuard)
+  @HttpCode(HttpStatus.OK)
+  receiveStellarEvent(@Body() payload: Record<string, unknown>) {
+    return { received: true, event: payload?.type ?? null };
   }
 
   /**

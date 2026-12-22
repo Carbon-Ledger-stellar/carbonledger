@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { colors } from "../styles/design-system";
 import SearchAutocomplete from "./SearchAutocomplete";
+import { useScrollLock } from "../hooks/useScrollLock";
+import { Select } from "./Select";
 
 export interface FilterState {
   methodology:  string;
@@ -70,27 +72,27 @@ function FilterFields({ filters, onChange }: { filters: FilterState; onChange: (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "1rem" }}>
       <div>
         <label htmlFor="filter-methodology" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("methodology")}</label>
-        <select id="filter-methodology" style={controlStyle} value={filters.methodology} onChange={e => onChange("methodology", e.target.value)} aria-label={t("filterByMethodology")}>
+        <Select id="filter-methodology" value={filters.methodology} onChange={e => onChange("methodology", e.target.value)} aria-label={t("filterByMethodology")}>
           {METHODOLOGIES.map(m => <option key={m} value={m}>{m || t("all")}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-vintage" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("vintageYear")}</label>
-        <select id="filter-vintage" style={controlStyle} value={filters.vintageYear} onChange={e => onChange("vintageYear", e.target.value)} aria-label={t("filterByVintage")}>
+        <Select id="filter-vintage" value={filters.vintageYear} onChange={e => onChange("vintageYear", e.target.value)} aria-label={t("filterByVintage")}>
           {VINTAGES.map(v => <option key={v} value={v}>{v || t("all")}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-project-type" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("projectType")}</label>
-        <select id="filter-project-type" style={controlStyle} value={filters.projectType} onChange={e => onChange("projectType", e.target.value)} aria-label={t("filterByProjectType")}>
+        <Select id="filter-project-type" value={filters.projectType} onChange={e => onChange("projectType", e.target.value)} aria-label={t("filterByProjectType")}>
           {PROJECT_TYPES.map(pt => <option key={pt} value={pt}>{pt === "" ? t("all") : t(`projectType${pt.replace(/[^a-zA-Z]/g, "")}`)}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-country" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("country")}</label>
-        <select id="filter-country" style={controlStyle} value={filters.country} onChange={e => onChange("country", e.target.value)} aria-label={t("filterByCountry")}>
+        <Select id="filter-country" value={filters.country} onChange={e => onChange("country", e.target.value)} aria-label={t("filterByCountry")}>
           {COUNTRIES.map(c => <option key={c} value={c}>{c || t("all")}</option>)}
-        </select>
+        </Select>
       </div>
       <div>
         <label htmlFor="filter-min-price" style={{ fontSize: "0.75rem", fontWeight: 600, color: colors.neutral[600], display: "block", marginBottom: "0.3rem" }}>{t("minPrice")}</label>
@@ -122,12 +124,31 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
   const searchParams = useSearchParams();
   const [localSearch, setLocalSearch] = useState(filters.search);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
+  // Typed initialisers avoid Babel JSX ambiguity with union-type generics
+  const debounceRef = useRef(null as ReturnType<typeof setTimeout> | null);
+  const modalRef = useRef(null as HTMLDivElement | null);
 
   const activeCount = Object.entries(filters).filter(([k, v]) => k !== "search" && v !== "").length;
 
-  const filterDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const filterDebounceRef = useRef(null as ReturnType<typeof setTimeout> | null);
+
+  // #1764 — Build the announcement text for the ARIA live region.
+  // Format: "20 results filtered by Project Type: Forestry"
+  // Falls back to "N listing(s) found" when no named filter is active.
+  const liveAnnouncement = useCallback((): string | null => {
+    if (resultCount === undefined) return null;
+    const count = resultCount;
+
+    // Find the first named filter that is active (priority order)
+    if (filters.projectType) return `${count} result${count !== 1 ? "s" : ""} filtered by Project Type: ${filters.projectType}`;
+    if (filters.methodology) return `${count} result${count !== 1 ? "s" : ""} filtered by Methodology: ${filters.methodology}`;
+    if (filters.country) return `${count} result${count !== 1 ? "s" : ""} filtered by Country: ${filters.country}`;
+    if (filters.vintageYear) return `${count} result${count !== 1 ? "s" : ""} filtered by Vintage Year: ${filters.vintageYear}`;
+    if (filters.availableOnly === "true") return `${count} result${count !== 1 ? "s" : ""} filtered by Available Now`;
+    return count === 1
+      ? t("resultsFoundSingular", { count })
+      : t("resultsFoundPlural", { count });
+  }, [resultCount, filters.projectType, filters.methodology, filters.country, filters.vintageYear, filters.availableOnly, t]);
 
   const handleFilterChange = useCallback((key: keyof FilterState, value: string) => {
     const newFilters = { ...filters, [key]: value };
@@ -149,6 +170,8 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [localSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useScrollLock(mobileOpen);
 
   // Focus trap, Escape close, and return focus on close for Mobile Filter Modal
   useEffect(() => {
@@ -212,16 +235,26 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
 
   return (
     <>
-      {/* Announces result-count updates to screen reader users (WCAG 2.1 AA) */}
+      {/* #1764 — visually hidden polite live region for filter result announcements.
+          Announces e.g. "20 results filtered by Project Type: Forestry" or
+          "24 listings found". Omitted entirely when resultCount is not provided. */}
       {resultCount !== undefined && (
         <div
           aria-live="polite"
           aria-atomic="true"
-          style={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}
+          style={{
+            position: "absolute",
+            width: "1px",
+            height: "1px",
+            padding: 0,
+            margin: "-1px",
+            overflow: "hidden",
+            clip: "rect(0,0,0,0)",
+            whiteSpace: "nowrap",
+            border: 0,
+          }}
         >
-          {resultCount === 1
-            ? t("resultsFoundSingular", { count: resultCount })
-            : t("resultsFoundPlural", { count: resultCount })}
+          {liveAnnouncement()}
         </div>
       )}
 
@@ -278,7 +311,11 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
           )}
         </button>
         {activeCount > 0 && (
-          <button onClick={handleClear} style={{ fontSize: "0.8rem", color: colors.neutral[500], background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+          <button
+            onClick={handleClear}
+            aria-label={t("clearAllFilters")}
+            style={{ fontSize: "0.8rem", color: colors.neutral[500], background: "none", border: "none", cursor: "pointer", padding: 0 }}
+          >
             {t("clear")}
           </button>
         )}

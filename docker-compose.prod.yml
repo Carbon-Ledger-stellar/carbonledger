@@ -1,5 +1,8 @@
-version: '3.8'
-
+# Production images must be immutable: BACKEND_IMAGE and FRONTEND_IMAGE are
+# injected at deploy time by CI (IMAGE_TAG) and must reference a digest
+# (e.g. sha256:...) or a semver tag (e.g. 1.4.2). The mutable `latest` tag is
+# disallowed and enforced by a CI policy check. Rollbacks redeploy a previously
+# released tag/digest.
 services:
   postgres:
     image: postgres:15-alpine
@@ -24,9 +27,9 @@ services:
       retries: 5
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE must be set to an immutable digest or semver tag}
+    # Keep the container grace period above the backend drain window (30 s)
+    stop_grace_period: 35s
     environment:
       DATABASE_URL: postgresql://carbonledger:${DB_PASSWORD}@postgres:5432/carbonledger
       REDIS_URL: redis://redis:6379
@@ -46,9 +49,7 @@ services:
       start_period: 20s
 
   frontend:
-    build:
-      context: .
-      dockerfile: docker/frontend/Dockerfile
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be set to an immutable digest or semver tag}
     environment:
       NEXT_PUBLIC_API_URL: http://backend:3000
       NODE_ENV: production

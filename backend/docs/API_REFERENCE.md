@@ -937,6 +937,8 @@ Recommended backoff strategy: Wait `Retry-After` seconds before retrying.
 
 List endpoints support cursor-based and offset-based pagination:
 
+> **GraphQL:** for cursor pagination over the GraphQL API (`/api/v1/graphql`), including JavaScript and Python examples, see [GraphQL API: Pagination](../../docs/GRAPHQL_API.md#pagination).
+
 **Offset pagination** (simpler, less efficient for large datasets):
 ```
 GET /api/v1/credits?page=2&limit=50
@@ -1259,6 +1261,8 @@ Future changes will require explicit version bump. Legacy versions will be suppo
 
 #### `POST /api/v1/marketplace/purchase`
 - Auth: Bearer JWT with role `corporation` or `admin`
+- Headers:
+  - `Idempotency-Key` (required): UUID v4. Retried requests with the same key within 24 hours replay the original response (`Idempotent-Replayed: true`) instead of creating a duplicate order. Reusing a key with a different body returns `422 Unprocessable Entity`. Keys are stored in Redis with a 24h TTL (configurable via `IDEMPOTENCY_TTL_SECONDS`).
 - Request body schema (`PurchaseDto`):
 ```json
 {

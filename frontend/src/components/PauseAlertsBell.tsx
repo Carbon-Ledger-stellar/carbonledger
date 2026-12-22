@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatBadgeCount } from './NotificationCenter';
 
 export type PauseAlertKind = 'pause' | 'unpause' | 'error';
 
@@ -101,8 +102,29 @@ export default function PauseAlertsBell({ alerts = [], onClearAll }: PauseAlerts
       >
         <span aria-hidden="true">\u{1F514}</span>
         {unreadCount > 0 && (
-          <span className="pause-alerts-bell__count" aria-hidden="true">
-            {unreadCount > 99 ? '99+' : unreadCount}
+          <span
+            className="pause-alerts-bell__count"
+            aria-hidden="true"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: '18px',
+              width: '18px',
+              height: '18px',
+              borderRadius: '9px',
+              background: '#b91c1c',
+              color: '#fff',
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              lineHeight: '18px',
+              padding: 0,
+              boxSizing: 'border-box',
+              overflow: 'hidden',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {formatBadgeCount(unreadCount)}
           </span>
         )}
       </button>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { SearchResult, ProvenanceTrail } from '@/types/audit';
+import { Select } from '@/components/Select';
 
 const STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -149,15 +150,15 @@ export default function AuditPage() {
         <div className="bg-white rounded-lg shadow-md p-6 mb-8">
           <form onSubmit={handleSearch} className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-4">
-              <select
+              <Select
                 value={searchType}
                 onChange={(e) => setSearchType(e.target.value as any)}
-                className="px-4 py-2 border border-gray-300 rounded-md focus:ring-green-500 focus:border-green-500"
+                fullWidth={false}
               >
                 <option value="serial">Serial Number</option>
                 <option value="project">Project ID</option>
                 <option value="retirement">Retirement Certificate ID</option>
-              </select>
+              </Select>
 
               <input
                 type="text"

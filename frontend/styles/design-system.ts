@@ -149,6 +149,22 @@ export const shadows = {
   certificate: "0 25px 50px -12px rgb(0 0 0 / 0.25)",
 } as const;
 
+// Responsive breakpoints (issue #1747)
+// Mobile-first: `tablet` covers the 768–1023px range, `desktop` starts at 1024px.
+export const breakpoints = {
+  mobile: 0,
+  tablet: 768,
+  desktop: 1024,
+  wide: 1280,
+} as const;
+
+export const mediaQueries = {
+  mobile: `(max-width: ${breakpoints.tablet - 1}px)`,
+  tablet: `(min-width: ${breakpoints.tablet}px) and (max-width: ${breakpoints.desktop - 1}px)`,
+  tabletUp: `(min-width: ${breakpoints.tablet}px)`,
+  desktop: `(min-width: ${breakpoints.desktop}px)`,
+} as const;
+
 export const statusBadge = (status: string) => {
   const map: Record<string, { bg: string; text: string; border: string }> = {
     Verified:  colors.verified,
@@ -157,8 +173,45 @@ export const statusBadge = (status: string) => {
     Rejected:  colors.rejected,
     Completed: colors.completed,
     Active:    colors.verified,
+    Retired:   colors.completed,
     Sold:      colors.completed,
     Delisted:  colors.suspended,
   };
   return map[status] ?? colors.pending;
 };
+
+/**
+ * Non-colour status cues (WCAG 1.4.1 — colour is never the only visual cue).
+ * Each credit status gets a distinct glyph plus a text label so the state is
+ * still distinguishable in greyscale / colour-blind simulation.
+ */
+export const statusIcon: Record<string, string> = {
+  Active:    "●",
+  Retired:   "✔",
+  Suspended: "⏸",
+  Pending:   "◔",
+  Verified:  "✔",
+  Rejected:  "✕",
+  Completed: "✔",
+  Sold:      "✔",
+  Delisted:  "⏸",
+};
+
+export const statusLabel = (status: string): string => {
+  const map: Record<string, string> = {
+    active:    "Active",
+    retired:   "Retired",
+    suspended: "Suspended",
+    pending:   "Pending",
+    verified:  "Verified",
+    rejected:  "Rejected",
+    completed: "Completed",
+    sold:      "Sold",
+    delisted:  "Delisted",
+  };
+  return map[status.toLowerCase()] ?? status;
+};
+
+/** Returns the glyph for a status, falling back to a neutral dot. */
+export const statusGlyph = (status: string): string =>
+  statusIcon[statusLabel(status)] ?? "●";

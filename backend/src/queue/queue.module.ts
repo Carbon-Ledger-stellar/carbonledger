@@ -1,4 +1,4 @@
-import { Module, forwardRef, OnModuleInit } from '@nestjs/common';
+import { Logger, Module, forwardRef, OnModuleInit } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { QueueService } from './queue.service';
 import { QueueController } from './queue.controller';
@@ -47,6 +47,8 @@ import { PauseAnalyticsModule } from '../pause-analytics/pause-analytics.module'
   exports: [QueueService, EventIndexerService],
 })
 export class QueueModule implements OnModuleInit {
+  private readonly logger = new Logger(QueueModule.name);
+
   constructor(private readonly certificateProcessor: CertificateProcessor) {}
 
   async onModuleInit() {
@@ -58,7 +60,7 @@ export class QueueModule implements OnModuleInit {
       try {
         await this.certificateProcessor.pollPendingCertificates();
       } catch (error) {
-        console.error('Certificate polling error:', error);
+        this.logger.error('Certificate polling error', error instanceof Error ? error.stack : String(error));
       }
     }, 60000); // 60 seconds
 
@@ -66,7 +68,7 @@ export class QueueModule implements OnModuleInit {
     try {
       await this.certificateProcessor.pollPendingCertificates();
     } catch (error) {
-      console.error('Initial certificate poll failed:', error);
+      this.logger.error('Initial certificate poll failed', error instanceof Error ? error.stack : String(error));
     }
   }
 }

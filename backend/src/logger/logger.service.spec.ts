@@ -17,31 +17,28 @@ import { StructuredLogger } from './structured-logger';
 
 // ── Helper ─────────────────────────────────────────────────────────────────────
 
-function captureStdout(fn: () => void): unknown[] {
+function captureStream(stream: NodeJS.WriteStream, fn: () => void): unknown[] {
   const lines: unknown[] = [];
-  const original = console.log;
-  console.log = (...args: any[]) => {
-    try {
-      lines.push(JSON.parse(args[0]));
-    } catch {
-      lines.push(args[0]);
+  const spy = jest.spyOn(stream, 'write').mockImplementation(((chunk: any) => {
+    for (const line of String(chunk).split('\n').filter(Boolean)) {
+      try {
+        lines.push(JSON.parse(line));
+      } catch {
+        lines.push(line);
+      }
     }
-  };
-  fn();
-  console.log = original;
+    return true;
+  }) as any);
+  try {
+    fn();
+  } finally {
+    spy.mockRestore();
+  }
   return lines;
 }
 
-function captureStderr(fn: () => void): unknown[] {
-  const lines: unknown[] = [];
-  const orig = console.error;
-  console.error = (...args: any[]) => {
-    try { lines.push(JSON.parse(args[0])); } catch { lines.push(args[0]); }
-  };
-  fn();
-  console.error = orig;
-  return lines;
-}
+const captureStdout = (fn: () => void) => captureStream(process.stdout, fn);
+const captureStderr = (fn: () => void) => captureStream(process.stderr, fn);
 
 // ── CorrelationIdContext ───────────────────────────────────────────────────────
 
@@ -204,11 +201,7 @@ describe('Sampling strategy', () => {
 
     CorrelationIdContext.run({ correlationId: 'sample-test', sampled: false }, () => {
       const logger = new StructuredLogger('svc', 'sample-test');
-      // Replace console.error to count calls
-      const origErr = console.error;
-      console.error = () => { errorLineCount++; };
-      logger.error('critical error');
-      console.error = origErr;
+      errorLineCount = captureStderr(() => logger.error('critical error')).length;
     });
 
     expect(errorLineCount).toBe(1); // always emitted
@@ -218,7 +211,7 @@ describe('Sampling strategy', () => {
     let infoLineCount = 0;
 
     CorrelationIdContext.run({ correlationId: 'no-sample', sampled: false }, () => {
-      // The StructuredLogger writes info to console.log
+      // The StructuredLogger writes info to stdout
       // But sampling is only enforced in LoggerService — StructuredLogger doesn't gate
       // This test verifies CorrelationIdContext.shouldSample() returns false
       expect(CorrelationIdContext.shouldSample()).toBe(false);
@@ -240,25 +233,19 @@ describe('Sampling strategy', () => {
 describe('Correlation ID threading', () => {
   it('same correlationId is present in all log calls within a single request', () => {
     const correlationId = CorrelationIdContext.generateCorrelationId();
-    const captured: string[] = [];
-
-    const origLog = console.log;
-    console.log = (...args: any[]) => {
-      try { captured.push(JSON.parse(args[0]).correlationId); }
-      catch { /* ignore */ }
-    };
+    let captured: string[] = [];
 
     CorrelationIdContext.run(
       { correlationId, method: 'POST', path: '/api/v1/oracle/price', actorRole: 'oracle' },
       () => {
         const logger = new StructuredLogger('svc');
-        logger.info('start');
-        logger.info('oracle call');
-        logger.info('complete');
+        captured = captureStdout(() => {
+          logger.info('start');
+          logger.info('oracle call');
+          logger.info('complete');
+        }).map((l: any) => l.correlationId);
       },
     );
-
-    console.log = origLog;
 
     expect(captured).toHaveLength(3);
     expect(captured.every((id) => id === correlationId)).toBe(true);

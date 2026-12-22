@@ -1,12 +1,63 @@
 # Disaster Recovery Testing Schedule
 
-**Version:** 1.0  
-**Last Updated:** August 28, 2026  
-**Cadence:** Quarterly (every 3 months)
+**Version:** 1.1  
+**Last Updated:** December 18, 2026  
+**Cadence:** Quarterly (second Thursday of January, April, July and October)  
+**Owner:** SRE Lead
 
 ---
 
-## 2026 Testing Schedule
+## Current Status
+
+> **The last completed DR test is more than 12 months old.** None of the 2026 quarterly windows below has a recorded result. To restore the cadence, the next test is set within 30 days of this update, and recurring quarterly tests follow it.
+
+| Item | Value |
+|------|-------|
+| Next test | **Thursday, January 14, 2027, 10:00–12:00 UTC**: Database Failover (Q1 2027) |
+| Backup window | Thursday, January 21, 2027, 10:00–12:00 UTC |
+| Test coordinator | SRE Lead |
+| Results due | Within 48 hours of the test, recorded with the [results template](templates/DR_TEST_RESULTS_TEMPLATE.md) |
+
+---
+
+## 2027 Testing Schedule
+
+Tests run on the **second Thursday of each quarter's first month**. The backup window is the following Thursday. Scope and procedure for each test type are in [Test Procedures by Type](#test-procedures-by-type) below.
+
+| Quarter | Test | Primary Window (UTC) | Backup Window (UTC) |
+|---------|------|----------------------|---------------------|
+| Q1 | Database Failover | Thu Jan 14, 2027, 10:00–12:00 | Thu Jan 21, 2027 |
+| Q2 | Full System Failover | Thu Apr 8, 2027, 18:00–21:00 | Thu Apr 15, 2027 |
+| Q3 | Data Integrity & PITR | Thu Jul 8, 2027, 02:00–04:30 | Thu Jul 15, 2027 |
+| Q4 | Full Production Simulation | Thu Oct 14, 2027, 22:00 – Fri Oct 15, 02:00 | Thu Oct 21, 2027 |
+
+### Team Calendar
+
+The recurring events are in [`dr-testing-calendar.ics`](dr-testing-calendar.ics). Each quarter is one event that repeats yearly on the second Thursday of its month. To add them to the shared team calendar:
+
+- **Google Calendar:** Settings → Import & export → Import, choose the **Engineering / On-Call** calendar.
+- **Outlook:** Calendar → Add calendar → Upload from file.
+
+The SRE Lead imports the file once and confirms it landed in the team calendar before the January 14, 2027 test. After that, the "6 Weeks Before Test" reminders below are sent from the calendar entry.
+
+---
+
+## Test Scope and Pass/Fail Criteria
+
+Every test is scored against the targets in [DISASTER_RECOVERY_PLAN.md §2](DISASTER_RECOVERY_PLAN.md#2-recovery-time-objective-rto--recovery-point-objective-rpo). A test **passes** only if every criterion in its row is met. A test that misses any criterion **fails**: it is re-run in the backup window or the next quarter, and the gap is filed as an issue with the `disaster-recovery` label.
+
+| Test | In Scope | Out of Scope | Pass Criteria | Automatic Fail |
+|------|----------|--------------|---------------|----------------|
+| Database Failover | PostgreSQL primary → replica promotion, PgBouncer re-point, API reconnection | Cache, frontend, cross-region | RTO ≤ 15 min; RPO ≤ 5 min; 100% row-count and checksum match; replication re-established | Any data corruption; RTO > 20 min; production user impact |
+| Full System Failover | DB, Redis, API, frontend, incident comms | Stellar key rotation, IPFS | Aggregate RTO ≤ 60 min; each component within its target in DR plan §2; detection ≤ 5 min; status updates every 15 min | Any component not recovered; data loss beyond RPO |
+| Data Integrity & PITR | PITR to T-72h from base backup + WAL; constraint and audit-log checks | Live failover | Restore ≤ 45 min; 0 transactions after target time; all FK constraints valid; audit log complete | Gap in the WAL chain; restore cannot reach target time |
+| Full Production Simulation | All components, incl. Stellar backup signing key and IPFS re-pin, on a production clone | Real production traffic | Aggregate RTO ≤ 60 min; aggregate RPO ≤ 30 min; every runbook step executed as written or corrected | Any step needing undocumented manual action that blocks recovery |
+
+---
+
+## Test Procedures by Type
+
+The procedures below were written for the 2026 cycle. Their scope, steps and success criteria still apply; use the dates in the [2027 Testing Schedule](#2027-testing-schedule).
 
 ### Q1 Test: Database Failover (January - March)
 
@@ -90,9 +141,9 @@
 - If data integrity issues: STOP test, preserve database state
 - If unable to restore: Escalate to VP Engineering
 
-**Report Template:**
+**Report Template:** Record results with the standard [results template](templates/DR_TEST_RESULTS_TEMPLATE.md). The block below is a filled-in example.
 ```
-Q1 2026 Database Failover Test Report
+Q1 2026 Database Failover Test Report (EXAMPLE)
 
 Test Date: March 15, 2026
 Duration: 2 hours
@@ -348,19 +399,32 @@ Action Items:
 ### Calendar Integration
 
 ```
-2026 DR Testing Schedule
+2027 DR Testing Schedule (recurring: 2nd Thursday of Jan/Apr/Jul/Oct)
 
-Q1: Database Failover          | March 15, 2026
-Q2: Full System Failover       | June 10, 2026
-Q3: Data Integrity & PITR      | September 5, 2026
-Q4: Full Production Simulation | December 8, 2026
+Q1: Database Failover          | January 14, 2027
+Q2: Full System Failover       | April 8, 2027
+Q3: Data Integrity & PITR      | July 8, 2027
+Q4: Full Production Simulation | October 14, 2027
 
 Reserve Dates (if needed):
-Q1 Backup: March 22, 2026
-Q2 Backup: June 17, 2026
-Q3 Backup: September 12, 2026
-Q4 Backup: December 15, 2026
+Q1 Backup: January 21, 2027
+Q2 Backup: April 15, 2027
+Q3 Backup: July 15, 2027
+Q4 Backup: October 21, 2027
 ```
+
+Calendar file: [`dr-testing-calendar.ics`](dr-testing-calendar.ics)
+
+### Automated Restore Test (monthly)
+
+In addition to the quarterly exercises above, backup restorability is tested automatically:
+
+| Job | Schedule | What it proves | Owner | Evidence |
+|---|---|---|---|---|
+| `carbonledger-restore-test.timer` → `scripts/test-restore-monthly.sh` | 1st of month, 03:00 UTC (production host) | Latest production backup in `daily/` downloads, restores and contains every required table within the 30-minute SLA | Database Administrator | JSON report in `/tmp`, webhook to `RESTORE_TEST_WEBHOOK` |
+| `.github/workflows/restore-test.yml` → `scripts/ci-restore-test.sh` | 1st of month, 04:00 UTC; every PR touching the Prisma schema, migrations or backup/restore scripts; on demand | `backup-db.sh` → `restore-db.sh` round-trips the **current** schema with identical schema and row counts | SRE Lead | `restore-test-report` workflow artifact (90 days) |
+
+A failure of either job is raised as an incident (see [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md)): backups are presumed unrestorable until the cause is fixed and the job passes again. Record each result in [BACKUP_RESTORE.md § Test results](BACKUP_RESTORE.md#test-results). The Q3 "Data Integrity & PITR" exercise remains the production-scale restore test.
 
 ### Notification & Coordination
 
@@ -468,14 +532,23 @@ Based on test results, update:
 
 ### Annual Review
 
-End of year (November):
+End of year (November, after the Q4 test):
 - [ ] Review all 4 quarterly tests
 - [ ] Calculate aggregate metrics
 - [ ] Assess RTO/RPO achievement
 - [ ] Plan improvements for next year
 - [ ] Update this schedule with new learning
+- [ ] Roll the [2027 Testing Schedule](#2027-testing-schedule) forward to the next year
+
+### Results Log
+
+Record one row per test. Link the completed results report (from the [template](templates/DR_TEST_RESULTS_TEMPLATE.md)).
+
+| Date | Test | Result | RTO Achieved | RPO Achieved | Report |
+|------|------|--------|--------------|--------------|--------|
+| Jan 14, 2027 | Database Failover | _Pending_ | | | |
 
 ---
 
-**Next Review:** November 28, 2026
+**Next Review:** November 18, 2027 (annual review), and after the January 14, 2027 test
 

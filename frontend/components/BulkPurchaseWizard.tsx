@@ -11,6 +11,7 @@ import TransactionStatus, { TxStatus } from "./TransactionStatus";
 import TransactionPreview from "./TransactionPreview";
 import { PreviewState } from "../lib/transaction-preview-types";
 import Toast, { useToast } from "./Toast";
+import StatusIcon from "./StatusIcon";
 import {
   useTransactionPoller,
   TRANSACTION_MAX_POLLS,
@@ -72,12 +73,14 @@ function parseCSV(csvText: string): CSVRow[] {
     }
 
     const listingId = cols[0];
-    const amount = parseFloat(cols[1]);
+    const amount = Number(cols[1]);
 
     if (!listingId || listingId.length === 0) {
       rows.push({ listingId: "", amount, error: `Row ${i + 1}: Missing listing ID` });
     } else if (isNaN(amount) || amount <= 0) {
       rows.push({ listingId, amount: 0, error: `Row ${i + 1}: Invalid amount "${cols[1]}"` });
+    } else if (!Number.isInteger(amount)) {
+      rows.push({ listingId, amount: 0, error: `Row ${i + 1}: Quantity must be a whole number` });
     } else {
       rows.push({ listingId, amount });
     }
@@ -274,6 +277,10 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
   });
   const [confirming, setConfirming] = useState(false);
 
+  // ── Payment form state (preserved when navigating back to edit the cart) ──
+  const [paymentNote, setPaymentNote] = useState("");
+  const [orderSummaryExpanded, setOrderSummaryExpanded] = useState(true);
+
   const listingMap = useMemo(() => {
     const map = new Map<string, MarketListing>();
     availableListings.forEach((l) => map.set(l.listingId, l));
@@ -314,46 +321,51 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
     if (Number.isNaN(amount) || amount <= 0) {
       return "Amount must be greater than 0";
     }
+    if (!Number.isInteger(amount)) {
+      return "Quantity must be a whole number";
+    }
     if (amount > listing.amountAvailable) {
       return `Amount exceeds available ${formatTonnes(listing.amountAvailable)}`;
     }
     return null;
   }, []);
 
+  const setAmountError = useCallback((listingId: string, error: string | null) => {
+    setAmountErrors((prev) => {
+      const next = { ...prev };
+      if (error) next[listingId] = error;
+      else delete next[listingId];
+      return next;
+    });
+  }, []);
+
   const handleAmountChange = useCallback(
     (listing: MarketListing, raw: string) => {
-      const amount = parseFloat(raw);
+      const amount = Number(raw);
       // Keep the raw draft in cart until it parses to a valid number
       addItem(listing.listingId, amount || 0.01);
-      // Debounced real-time validation
+      // Immediate validation (no debounce) so non-integer input is rejected right away
       if (amountErrorTimers.current[listing.listingId]) {
         clearTimeout(amountErrorTimers.current[listing.listingId]);
-      }
-      amountErrorTimers.current[listing.listingId] = setTimeout(() => {
-        const error = validateAmount(listing, amount);
-        setAmountErrors((prev) => {
-          const next = { ...prev };
-          if (error) next[listing.listingId] = error;
-          else delete next[listing.listingId];
-          return next;
-        });
         delete amountErrorTimers.current[listing.listingId];
-      }, 300);
+      }
+      setAmountError(listing.listingId, validateAmount(listing, amount));
     },
-    [addItem, validateAmount]
+    [addItem, validateAmount, setAmountError]
   );
 
   const handleAmountBlur = useCallback(
     (listing: MarketListing, amount: number) => {
-      const error = validateAmount(listing, amount);
-      setAmountErrors((prev) => {
-        const next = { ...prev };
-        if (error) next[listing.listingId] = error;
-        else delete next[listing.listingId];
-        return next;
-      });
+      // Normalize fractional input by truncating to a whole number
+      let normalized = amount;
+      if (!Number.isNaN(amount) && !Number.isInteger(amount)) {
+        normalized = Math.trunc(amount);
+        if (normalized < 1) normalized = 1;
+        addItem(listing.listingId, normalized);
+      }
+      setAmountError(listing.listingId, validateAmount(listing, normalized));
     },
-    [validateAmount]
+    [addItem, validateAmount, setAmountError]
   );
 
   async function handleConnect() {
@@ -640,9 +652,9 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
                   <div className="bpw-item-controls" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                     <input
                       type="number"
-                      min={0.01}
+                      min={1}
                       max={listing.amountAvailable}
-                      step={0.01}
+                      step={1}
                       value={amount}
                       onChange={(e) => handleAmountChange(listing, e.target.value)}
                       onBlur={() => handleAmountBlur(listing, amount)}
@@ -671,8 +683,19 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
                   </div>
                 </div>
                 {amountErrors[listing.listingId] && (
-                  <p style={{ fontSize: "0.75rem", color: colors.suspended.text, margin: "0.4rem 0 0" }}>
-                    {amountErrors[listing.listingId]}
+                  <p
+                    role="alert"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.35rem",
+                      fontSize: "0.75rem",
+                      color: colors.suspended.text,
+                      margin: "0.4rem 0 0",
+                    }}
+                  >
+                    <StatusIcon status="error" size={14} />
+                    <span>{amountErrors[listing.listingId]}</span>
                   </p>
                 )}
               </div>
@@ -902,7 +925,7 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
         </div>
       )}
 
-      {/* Summary */}
+      {/* Order Summary — persistent/expandable on the payment step */}
       <div
         style={{
           background: colors.primary[50],
@@ -912,13 +935,118 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
           marginBottom: "1.5rem",
         }}
       >
-        <p style={{ fontSize: "1rem", fontWeight: 700, marginBottom: "0.5rem" }}>
-          {t("purchaseSummary")}
-        </p>
-        <p style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>
-          {items.length} {t("projects")} · {formatTonnes(metrics.totalTonnes)} · $
-          {formatStroops(metrics.costBreakdown.total)} USDC
-        </p>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.75rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setOrderSummaryExpanded((v) => !v)}
+            aria-expanded={orderSummaryExpanded}
+            aria-controls="bpw-order-summary"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              fontSize: "1rem",
+              fontWeight: 700,
+              color: colors.neutral[900],
+            }}
+          >
+            <span aria-hidden="true">{orderSummaryExpanded ? "▾" : "▸"}</span>
+            {t("purchaseSummary")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep("selection")}
+            disabled={!!busy}
+            style={{
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              fontSize: "0.875rem",
+              fontWeight: 600,
+              color: busy ? colors.neutral[400] : colors.primary[700],
+              textDecoration: "underline",
+              cursor: busy ? "not-allowed" : "pointer",
+            }}
+          >
+            {t("edit")}
+          </button>
+        </div>
+
+        {orderSummaryExpanded && (
+          <div id="bpw-order-summary" style={{ marginTop: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+              <span style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>
+                {items.length} {t("projects")} · {formatTonnes(metrics.totalTonnes)}
+              </span>
+              <span style={{ fontSize: "0.875rem", fontWeight: 600, color: colors.neutral[800] }}>
+                {items.length} {t("items")}
+              </span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+              <span style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>{t("subtotal")}</span>
+              <span style={{ fontWeight: 600 }}>${formatStroops(metrics.costBreakdown.subtotal)}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.5rem" }}>
+              <span style={{ fontSize: "0.875rem", color: colors.neutral[600] }}>{t("protocolFee")}</span>
+              <span style={{ fontWeight: 600 }}>${formatStroops(metrics.costBreakdown.protocolFee)}</span>
+            </div>
+            <div
+              style={{
+                borderTop: `1px solid ${colors.primary[200]}`,
+                paddingTop: "0.5rem",
+                display: "flex",
+                justifyContent: "space-between",
+              }}
+            >
+              <span style={{ fontSize: "1rem", fontWeight: 700 }}>{t("total")}</span>
+              <span style={{ fontSize: "1.25rem", fontWeight: 800, color: colors.primary[700] }}>
+                ${formatStroops(metrics.costBreakdown.total)} USDC
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Payment note — kept in state so navigating back to edit the cart preserves it */}
+      <div style={{ marginBottom: "1.5rem" }}>
+        <label
+          htmlFor="bpw-payment-note"
+          style={{
+            display: "block",
+            fontSize: "0.875rem",
+            fontWeight: 600,
+            color: colors.neutral[700],
+            marginBottom: "0.5rem",
+          }}
+        >
+          {t("paymentNote")}
+        </label>
+        <textarea
+          id="bpw-payment-note"
+          value={paymentNote}
+          onChange={(e) => setPaymentNote(e.target.value)}
+          rows={2}
+          style={{
+            width: "100%",
+            border: `1px solid ${colors.neutral[300]}`,
+            borderRadius: "0.5rem",
+            padding: "0.75rem",
+            fontSize: "0.875rem",
+            resize: "vertical",
+          }}
+        />
       </div>
 
       {/* CTA */}
@@ -927,6 +1055,9 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
           onClick={() => setStep("preview")}
           disabled={!!busy}
           style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.4rem",
             background: "transparent",
             color: colors.neutral[600],
             border: `1px solid ${colors.neutral[300]}`,
@@ -937,6 +1068,7 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
             cursor: busy ? "not-allowed" : "pointer",
           }}
         >
+          <StatusIcon status="info" size={14} />
           ← {t("back")}
         </button>
 
@@ -961,6 +1093,9 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
             onClick={handlePurchase}
             disabled={!!busy || txStatus === "confirmed"}
             style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
               background: busy || txStatus === "confirmed" ? colors.neutral[300] : colors.primary[600],
               color: "#fff",
               border: "none",
@@ -971,11 +1106,19 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
               cursor: busy || txStatus === "confirmed" ? "not-allowed" : "pointer",
             }}
           >
-            {txStatus === "confirmed"
-              ? t("purchaseComplete")
-              : busy
-              ? t("processing")
-              : t("executePurchase")}
+            {txStatus === "confirmed" ? (
+              <>
+                <StatusIcon status="success" size={14} />
+                {t("purchaseComplete")}
+              </>
+            ) : busy ? (
+              <>
+                <StatusIcon status="info" size={14} />
+                {t("processing")}
+              </>
+            ) : (
+              t("executePurchase")
+            )}
           </button>
         )}
       </div>

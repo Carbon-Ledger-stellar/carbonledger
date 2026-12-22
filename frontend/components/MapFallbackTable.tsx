@@ -3,6 +3,7 @@
 import { MapPin } from "../lib/map-utils";
 import { formatTonnes } from "../lib/carbon-utils";
 import { colors } from "../styles/design-system";
+import { EmptyState } from "./EmptyState";
 
 interface Props {
   pins: MapPin[];
@@ -18,18 +19,13 @@ interface Props {
 export default function MapFallbackTable({ pins }: Props) {
   if (pins.length === 0) {
     return (
-      <div
-        style={{
-          padding: "2rem",
-          textAlign: "center",
-          color: colors.neutral[500],
-          fontSize: "0.875rem",
-          background: colors.surfaceAlt,
-          borderRadius: "0.75rem",
-        }}
-      >
-        No projects match the current filters.
-      </div>
+      <EmptyState
+        illustration="search"
+        title="No projects match the current filters"
+        description="Try clearing or widening your filters, or browse the marketplace to find credits."
+        actionLabel="Browse the marketplace"
+        actionHref="/marketplace"
+      />
     );
   }
 

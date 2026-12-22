@@ -4165,6 +4165,18 @@
         ],
         "summary": "Purchase credits",
         "operationId": "marketplace_post_purchase",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 idempotency key. Retries with the same key within 24 hours replay the original response instead of creating a duplicate order. Keys are stored in Redis with a 24h TTL.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",

@@ -2,7 +2,7 @@
 
 > **Issue:** #1207 — Operational runbook for monitoring contract pause state across `carbon_credit` and `carbon_marketplace`  
 > **Audience:** On-call engineers, SREs, DevOps  
-> **Last updated:** 2026-09-26
+> **Last updated:** 2026-12-18
 
 ---
 
@@ -28,6 +28,7 @@
    - 6.2 [AlertManager Routing](#62-alertmanager-routing)
    - 6.3 [PagerDuty Integration](#63-pagerduty-integration)
    - 6.4 [OpsGenie Integration](#64-opsgenie-integration)
+   - 6.5 [Alert Threshold Reference](#65-alert-threshold-reference)
 7. [Logging Configuration](#7-logging-configuration)
    - 7.1 [Log Levels and Fields](#71-log-levels-and-fields)
    - 7.2 [NestJS Logger Setup](#72-nestjs-logger-setup)
@@ -165,7 +166,7 @@ To query both contracts in one shot and display results side by side:
 
 ```bash
 #!/usr/bin/env bash
-# scripts/check-pause-status.sh
+# check-pause-status.sh — save this snippet locally; it is not shipped in scripts/
 
 NETWORK="${STELLAR_NETWORK:-testnet}"
 SOURCE="${STELLAR_SOURCE_ACCOUNT:-deployer}"
@@ -204,8 +205,8 @@ done
 Run with:
 
 ```bash
-chmod +x scripts/check-pause-status.sh
-./scripts/check-pause-status.sh
+chmod +x check-pause-status.sh
+./check-pause-status.sh
 ```
 
 ### 3.2 REST API
@@ -473,7 +474,7 @@ curl -s -X POST "$SOROBAN_RPC" \
 
 ```bash
 #!/usr/bin/env bash
-# scripts/query-pause-history.sh
+# query-pause-history.sh — save this snippet locally; it is not shipped in scripts/
 
 SOROBAN_RPC="${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}"
 START_LEDGER="${1:-1}"
@@ -763,7 +764,7 @@ The backend exposes the following pause-related metrics at `GET /metrics` (Prome
 | Labels | `contract` (`carbon_credit` \| `carbon_marketplace`), `network` |
 | Description | Current pause state of the contract. `1` = paused, `0` = running. |
 | Normal value | `0` |
-| Alert threshold | `== 1` for more than 60 seconds |
+| Alert threshold | `== 1` for 1m (`SmartContractPaused`, critical) |
 | Update frequency | Every 30 seconds (polling interval) |
 
 ```promql
@@ -783,7 +784,7 @@ stellar_contract_paused{contract="carbon_marketplace",network="testnet"} 0
 | Labels | `contract`, `network` |
 | Description | Scheduled unpause time as Unix timestamp. `0` if no scheduled expiry. |
 | Normal value | `0` |
-| Alert threshold | When `> time()` and `< time() + 3600` (pause expiring within 1 hour) |
+| Alert threshold | Expiry `> time()` and `< time() + 3600` for 5m (`PauseExpiringSoon`, warning) |
 | Update frequency | Every 30 seconds |
 
 ```promql
@@ -802,7 +803,7 @@ stellar_contract_pause_until_timestamp{contract="carbon_credit",network="testnet
 | Labels | `contract`, `network`, `reason` |
 | Description | Total number of pause events since backend startup. |
 | Normal value | Low, growing slowly over months |
-| Alert threshold | Rate `> 3` in `10m` (repeated pausing, possible attack or instability) |
+| Alert threshold | `increase(...[10m]) > 2` for 5m (`RepeatedPauseAttempts`, warning) |
 | Update frequency | Incremented on each `ContractPausedEvent` |
 
 ```promql
@@ -823,7 +824,7 @@ stellar_contract_pause_total{contract="carbon_marketplace",network="testnet",rea
 | Labels | `contract`, `network`, `operation` |
 | Description | Total transactions rejected because the contract was paused. |
 | Normal value | `0` (should be zero when running) |
-| Alert threshold | Rate `> 0` sustained for `> 1m` (users hitting paused contract) |
+| Alert threshold | `rate(...[5m]) > 0` for 2m (`TransactionsRejectedDueToPause`, warning) |
 | Update frequency | Incremented on each rejected transaction observed via Soroban RPC |
 
 ```promql
@@ -837,12 +838,7 @@ stellar_tx_rejected_paused_total{contract="carbon_marketplace",network="testnet"
 
 ### Summary Table
 
-| Metric | Type | Normal | Warning | Critical |
-|--------|------|--------|---------|----------|
-| `stellar_contract_paused` | Gauge | `0` | — | `1` for > 60s |
-| `stellar_contract_pause_until_timestamp` | Gauge | `0` | `< now + 3600` | — |
-| `stellar_contract_pause_total` rate | Counter | `< 1/hour` | `> 2/10m` | `> 3/5m` |
-| `stellar_tx_rejected_paused_total` rate | Counter | `0` | `> 0` | `> 10/min` |
+The authoritative list of thresholds is the generated [alert threshold table](#65-alert-threshold-reference) in section 6.5. It is built from the Prometheus rule files, so it always matches what Prometheus evaluates.
 
 ---
 
@@ -850,177 +846,17 @@ stellar_tx_rejected_paused_total{contract="carbon_marketplace",network="testnet"
 
 ### 6.1 Prometheus Alerting Rules
 
-Save this file to `infra/prometheus/rules/carbonledger-pause-alerts.yml`:
+The contract pause alerting rules live in [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml). The pause API SLO burn-rate alerts live in [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml).
 
-```yaml
-# infra/prometheus/rules/carbonledger-pause-alerts.yml
-# CarbonLedger Smart Contract Pause Alerting Rules
-# Issue: #1207
-
-groups:
-  - name: carbonledger.pause
-    interval: 30s
-    rules:
-
-      # ─────────────────────────────────────────────────────────────────
-      # CRITICAL: Contract is currently paused
-      # ─────────────────────────────────────────────────────────────────
-      - alert: SmartContractPaused
-        expr: stellar_contract_paused == 1
-        for: 1m
-        labels:
-          severity: critical
-          team: platform
-          service: carbonledger
-          runbook: "https://github.com/YOUR_USERNAME/carbonledger/blob/main/docs/PAUSE_MONITORING_GUIDE.md"
-        annotations:
-          summary: "CarbonLedger contract {{ $labels.contract }} is PAUSED"
-          description: |
-            The {{ $labels.contract }} Soroban contract on {{ $labels.network }} has been
-            paused for more than 1 minute. All state-changing operations are blocked.
-            Users attempting to mint, retire, list, or purchase credits will receive errors.
-
-            Contract: {{ $labels.contract }}
-            Network:  {{ $labels.network }}
-            Paused since: check /api/v1/contract/status for details.
-
-            Immediate actions:
-            1. Run: curl http://localhost:3001/api/v1/contract/status | jq .
-            2. Check Grafana: http://localhost:3200/d/carbonledger-pause-monitor
-            3. If not intentional, follow the emergency unpause procedure in the runbook.
-          dashboard: "http://localhost:3200/d/carbonledger-pause-monitor"
-
-      # ─────────────────────────────────────────────────────────────────
-      # CRITICAL: Both contracts are paused simultaneously
-      # ─────────────────────────────────────────────────────────────────
-      - alert: AllContractsPaused
-        expr: sum(stellar_contract_paused) == 2
-        for: 1m
-        labels:
-          severity: critical
-          team: platform
-          service: carbonledger
-          runbook: "https://github.com/YOUR_USERNAME/carbonledger/blob/main/docs/PAUSE_MONITORING_GUIDE.md#12-escalation-procedures"
-        annotations:
-          summary: "ALL CarbonLedger contracts are PAUSED — complete service outage"
-          description: |
-            Both carbon_credit and carbon_marketplace contracts are paused.
-            The entire CarbonLedger marketplace is non-functional.
-
-            This may indicate:
-            - A scheduled maintenance window (check the maintenance calendar)
-            - An emergency security response
-            - An unintended administrator action
-
-            Escalate immediately if not a scheduled event.
-
-      # ─────────────────────────────────────────────────────────────────
-      # WARNING: Pause is scheduled to expire soon
-      # ─────────────────────────────────────────────────────────────────
-      - alert: PauseExpiringSoon
-        expr: >
-          (stellar_contract_pause_until_timestamp > 0)
-          and
-          (stellar_contract_pause_until_timestamp - time() < 3600)
-          and
-          (stellar_contract_pause_until_timestamp - time() > 0)
-        for: 5m
-        labels:
-          severity: warning
-          team: platform
-          service: carbonledger
-        annotations:
-          summary: "CarbonLedger contract {{ $labels.contract }} pause expires in < 1 hour"
-          description: |
-            The scheduled pause for {{ $labels.contract }} on {{ $labels.network }} will
-            expire within 60 minutes.
-
-            Expiry time: {{ $value | humanizeTimestamp }}
-            Minutes remaining: {{ printf "%.0f" (($labels.stellar_contract_pause_until_timestamp | float64) - (time | float64) | div 60) }}
-
-            Ensure post-maintenance validation is complete before the pause expires.
-            If more time is needed, extend the pause via admin tooling before expiry.
-
-      # ─────────────────────────────────────────────────────────────────
-      # WARNING: Repeated pause attempts detected (possible instability)
-      # ─────────────────────────────────────────────────────────────────
-      - alert: RepeatedPauseAttempts
-        expr: increase(stellar_contract_pause_total[10m]) > 2
-        for: 5m
-        labels:
-          severity: warning
-          team: platform
-          service: carbonledger
-        annotations:
-          summary: "Contract {{ $labels.contract }} paused {{ $value }} times in last 10 minutes"
-          description: |
-            The {{ $labels.contract }} contract on {{ $labels.network }} has been paused
-            {{ $value }} times in the last 10 minutes.
-
-            This pattern may indicate:
-            - Automated tooling stuck in a pause/unpause loop
-            - An attacker attempting to disrupt service
-            - A misconfigured oracle triggering repeated pauses
-            - A bug in the admin tooling
-
-            Check the pause history:
-              curl -sG https://soroban-testnet.stellar.org ... (see runbook §4.2)
-              or query Loki: {app="carbonledger-backend"} | json | event_type = "ContractPausedEvent"
-
-      # ─────────────────────────────────────────────────────────────────
-      # WARNING: Users actively hitting paused contract
-      # ─────────────────────────────────────────────────────────────────
-      - alert: TransactionsRejectedDueToPause
-        expr: rate(stellar_tx_rejected_paused_total[5m]) > 0
-        for: 2m
-        labels:
-          severity: warning
-          team: platform
-          service: carbonledger
-        annotations:
-          summary: "{{ $labels.contract }} rejecting transactions — contract is paused"
-          description: |
-            Users are actively submitting transactions to the paused {{ $labels.contract }}
-            contract at a rate of {{ printf "%.2f" $value }} tx/s.
-
-            This creates a poor user experience. Verify:
-            1. The frontend is correctly showing the paused state banner.
-            2. The /api/v1/contract/status endpoint is returning paused=true.
-            3. Client-side polling is working correctly.
-
-            Operation breakdown available in Prometheus:
-              stellar_tx_rejected_paused_total{contract="{{ $labels.contract }}"}
-
-      # ─────────────────────────────────────────────────────────────────
-      # WARNING: Metrics scrape is stale (backend may be down)
-      # ─────────────────────────────────────────────────────────────────
-      - alert: ContractMetricsScrapeStale
-        expr: >
-          (time() - timestamp(stellar_contract_paused)) > 120
-        for: 3m
-        labels:
-          severity: warning
-          team: platform
-          service: carbonledger
-        annotations:
-          summary: "Contract pause metrics have not been updated for > 2 minutes"
-          description: |
-            The stellar_contract_paused metric has not been refreshed in over 120 seconds.
-            The NestJS backend may be down or the /metrics endpoint is unreachable.
-
-            Check backend health:
-              curl http://localhost:3001/health
-              docker-compose ps backend
-
-            The current pause state is UNKNOWN until metrics are refreshed.
-```
+To change a threshold, edit the rule file and regenerate the table in [section 6.5](#65-alert-threshold-reference). Don't copy rule YAML into this guide: inline copies are what drifted from the deployed rules before.
 
 Load the rules into Prometheus by referencing this file in `prometheus.yml`:
 
 ```yaml
-# infra/prometheus/prometheus.yml (partial)
+# prometheus.yml (partial)
 rule_files:
-  - "rules/carbonledger-pause-alerts.yml"
+  - "/etc/prometheus/rules/pause.yml"       # monitoring/prometheus/alerts/pause.yml
+  - "/etc/prometheus/rules/slo-pause.yml"   # logging/prometheus/rules/slo-pause.yml
 
 scrape_configs:
   - job_name: "carbonledger-backend"
@@ -1214,6 +1050,36 @@ Events: incident.acknowledged, incident.resolved
 2. Select **Prometheus** and note the API key.
 3. Configure the team routing rule to point `carbonledger` tagged alerts to the platform team.
 4. Set the environment variable: `export OPSGENIE_API_KEY="your-api-key-here"`
+
+### 6.5 Alert Threshold Reference
+
+This table is generated from the pause rule files (any file under `monitoring/prometheus/` or `logging/prometheus/rules/` with `pause` in its name) by [`scripts/generate_alert_thresholds.py`](../scripts/generate_alert_thresholds.py). CI runs the script with `--check` and fails if the table and the rule files disagree. To change a threshold, edit the rule file and run:
+
+```bash
+python3 scripts/generate_alert_thresholds.py --write
+```
+
+<!-- BEGIN GENERATED: alert-thresholds -->
+<!-- Do not edit by hand. Run: python3 scripts/generate_alert_thresholds.py --write -->
+
+| Alert | Severity | Fires when | For | Rule file |
+|-------|----------|------------|-----|-----------|
+| `PauseApiErrorRateCritical` | critical | `(slo:pause_api_error_rate:5m > (14.4 * 0.001)) and (slo:pause_api_error_rate:1h > (14.4 * 0.001))` | 2m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseApiHighLatencyCritical` | critical | `(slo:pause_latency_error_rate:5m > (10.0 * 0.05)) and (slo:pause_latency_error_rate:1h > (10.0 * 0.05))` | 5m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseStatusInconsistencyCritical` | critical | `(slo:pause_status_inconsistency_rate:5m > (14.4 * 0.001)) and (slo:pause_status_inconsistency_rate:1h > (14.4 * 0.001))` | 2m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseApiErrorBudgetLow` | warning | `slo:pause_api_error_budget_remaining:30d < 0.10` | 30m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseApiErrorRateWarning` | warning | `(slo:pause_api_error_rate:30m > (6.0 * 0.001)) and (slo:pause_api_error_rate:6h > (6.0 * 0.001))` | 15m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseApiHighLatencyWarning` | warning | `(slo:pause_latency_error_rate:5m > (5.0 * 0.05)) and (slo:pause_latency_error_rate:1h > (5.0 * 0.05))` | 15m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseEventLogHighLatency` | warning | `slo:pause_log_latency_error_rate:5m > (5.0 * 0.01)` | 10m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `PauseStatusInconsistencyWarning` | warning | `slo:pause_status_inconsistency_rate:5m > (3.0 * 0.001)` | 15m | [`logging/prometheus/rules/slo-pause.yml`](../logging/prometheus/rules/slo-pause.yml) |
+| `AllContractsPaused` | critical | `sum(stellar_contract_paused) == 2` | 1m | [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml) |
+| `SmartContractPaused` | critical | `stellar_contract_paused == 1` | 1m | [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml) |
+| `ContractMetricsScrapeStale` | warning | `(time() - timestamp(stellar_contract_paused)) > 120` | 3m | [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml) |
+| `PauseExpiringSoon` | warning | `(stellar_contract_pause_until_timestamp > 0) and (stellar_contract_pause_until_timestamp - time() < 3600) and (stellar_contract_pause_until_timestamp - time() > 0)` | 5m | [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml) |
+| `RepeatedPauseAttempts` | warning | `increase(stellar_contract_pause_total[10m]) > 2` | 5m | [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml) |
+| `TransactionsRejectedDueToPause` | warning | `rate(stellar_tx_rejected_paused_total[5m]) > 0` | 2m | [`monitoring/prometheus/alerts/pause.yml`](../monitoring/prometheus/alerts/pause.yml) |
+
+<!-- END GENERATED: alert-thresholds -->
 
 ---
 
@@ -2017,7 +1883,7 @@ stellar contract read \
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Development workflow and testing guide |
 | [SECURITY.md](../SECURITY.md) | Security policy and responsible disclosure |
 | [audit/pre-audit-checklist.md](../audit/pre-audit-checklist.md) | Pre-audit security checklist including pause mechanism review |
-| [infra/prometheus/rules/](../infra/prometheus/rules/) | All Prometheus alert rule files |
+| [monitoring/prometheus/alerts/pause.yml](../monitoring/prometheus/alerts/pause.yml), [logging/prometheus/rules/slo-pause.yml](../logging/prometheus/rules/slo-pause.yml) | Pause alert rule files (see [6.5](#65-alert-threshold-reference)) |
 | [logging/grafana/dashboards/](../logging/grafana/dashboards/) | Grafana dashboard JSON definitions |
 
 ### External References

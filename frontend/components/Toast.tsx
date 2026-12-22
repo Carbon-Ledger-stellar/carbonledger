@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { colors } from "../styles/design-system";
+import StatusIcon from "./StatusIcon";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -18,32 +19,62 @@ interface Props {
   onDismiss: (id: string) => void;
 }
 
-const toastConfig: Record<ToastType, { bg: string; border: string; icon: string; titleColor: string; progressColor: string; live: "assertive" | "polite" }> = {
-  success: { bg: colors.verified.bg,   border: colors.verified.border,   icon: "✅", titleColor: colors.verified.text, progressColor: "#16a34a", live: "polite" },
-  error:   { bg: "#fee2e2",            border: "#fca5a5",                 icon: "❌", titleColor: "#991b1b",            progressColor: "#dc2626", live: "assertive" },
-  warning: { bg: colors.pending.bg,    border: colors.pending.border,     icon: "⚠️", titleColor: colors.pending.text,  progressColor: "#d97706", live: "assertive" },
-  info:    { bg: "#eff6ff",            border: "#93c5fd",                 icon: "ℹ️", titleColor: "#1d4ed8",            progressColor: "#2563eb", live: "polite" },
+const toastConfig: Record<ToastType, { bg: string; border: string; iconType: ToastType; titleColor: string; progressColor: string; live: "assertive" | "polite" }> = {
+  success: { bg: colors.verified.bg,   border: colors.verified.border,   iconType: "success", titleColor: colors.verified.text, progressColor: "#16a34a", live: "polite" },
+  error:   { bg: "#fee2e2",            border: "#fca5a5",                 iconType: "error",   titleColor: "#991b1b",            progressColor: "#dc2626", live: "assertive" },
+  warning: { bg: colors.pending.bg,    border: colors.pending.border,     iconType: "warning", titleColor: colors.pending.text,  progressColor: "#d97706", live: "assertive" },
+  info:    { bg: "#eff6ff",            border: "#93c5fd",                 iconType: "info",    titleColor: "#1d4ed8",            progressColor: "#2563eb", live: "polite" },
 };
 
+// WCAG 2.2.1: auto-dismiss must leave enough time to read the message.
 const DISMISS_DELAY = 5000;
+// Reduced-motion users get no animation and a longer reading window.
+const REDUCED_MOTION_DISMISS_DELAY = 10000;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: string) => void }) {
   const cfg = toastConfig[toast.type];
-  // progress goes from 100 → 0 over DISMISS_DELAY ms
+  const [reducedMotion, setReducedMotion] = useState(false);
+  // progress goes from 100 → 0 over the dismiss delay
   const [progress, setProgress] = useState(100);
+
+  useEffect(() => {
+    setReducedMotion(prefersReducedMotion());
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    query.addEventListener?.("change", onChange);
+    return () => query.removeEventListener?.("change", onChange);
+  }, []);
 
   useEffect(() => {
     // Errors persist until manually dismissed
     if (toast.type === "error") return;
+
+    const delay = reducedMotion ? REDUCED_MOTION_DISMISS_DELAY : DISMISS_DELAY;
+
+    if (reducedMotion) {
+      // No animation: hold the full bar, then dismiss after the longer delay.
+      setProgress(100);
+      const timeout = setTimeout(() => onDismiss(toast.id), delay);
+      return () => clearTimeout(timeout);
+    }
 
     const start = performance.now();
     let raf: number;
 
     function tick(now: number) {
       const elapsed = now - start;
-      const remaining = Math.max(0, 100 - (elapsed / DISMISS_DELAY) * 100);
+      const remaining = Math.max(0, 100 - (elapsed / delay) * 100);
       setProgress(remaining);
-      if (elapsed < DISMISS_DELAY) {
+      if (elapsed < delay) {
         raf = requestAnimationFrame(tick);
       } else {
         onDismiss(toast.id);
@@ -52,7 +83,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [toast.id, toast.type, onDismiss]);
+  }, [toast.id, toast.type, onDismiss, reducedMotion]);
 
   return (
     <div
@@ -77,7 +108,9 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
           alignItems: "flex-start",
         }}
       >
-        <span aria-hidden="true" style={{ fontSize: "1rem", flexShrink: 0 }}>{cfg.icon}</span>
+        <span aria-hidden="true" style={{ flexShrink: 0, display: "inline-flex" }}>
+          <StatusIcon status={cfg.iconType} size={18} />
+        </span>
         <div style={{ flex: 1 }}>
           <p style={{ fontWeight: 700, fontSize: "0.875rem", color: cfg.titleColor, margin: 0 }}>
             {toast.title}
@@ -103,9 +136,20 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
           type="button"
           onClick={() => onDismiss(toast.id)}
           aria-label={`Dismiss notification: ${toast.title}`}
-          style={{ background: "none", border: "none", cursor: "pointer", color: colors.neutral[400], fontSize: "1rem", padding: 0, flexShrink: 0 }}
+          style={{
+            background: "none",
+            border: `1px solid ${cfg.border}`,
+            borderRadius: "0.25rem",
+            cursor: "pointer",
+            color: colors.neutral[600],
+            fontSize: "0.75rem",
+            fontWeight: 600,
+            padding: "0.25rem 0.5rem",
+            flexShrink: 0,
+            whiteSpace: "nowrap",
+          }}
         >
-          <span aria-hidden="true">✕</span>
+          Dismiss
         </button>
       </div>
 
@@ -118,7 +162,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
               height: "100%",
               width: `${progress}%`,
               background: cfg.progressColor,
-              transition: "width 100ms linear",
+              transition: reducedMotion ? "none" : "width 100ms linear",
             }}
           />
         </div>
@@ -150,7 +194,8 @@ export default function Toast({ toasts, onDismiss }: Props) {
 
 // Hook for managing toasts
 export function useToast() {
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastsInit: ToastMessage[] = [];
+  const [toasts, setToasts] = useState(toastsInit);
 
   function addToast(toast: Omit<ToastMessage, "id">) {
     const id = Math.random().toString(36).slice(2);

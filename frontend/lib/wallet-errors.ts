@@ -1,116 +1,114 @@
 import { getCarbonErrorPlainMessage, type ContractName } from "./carbon-error-codes";
 
-/** Causes of a failed purchase that map to actionable plain-language messages. */
+// ── Actionable purchase error messages (Issue #1597) ─────────────────────────
+
+/** Lowercase cause codes for structured purchase errors. */
 export type PurchaseFailureCause =
-  | "WALLET_REJECTED"
-  | "INSUFFICIENT_BALANCE"
-  | "MARKETPLACE_PAUSED"
-  | "NETWORK_ERROR"
-  | "CONTRACT_ERROR"
-  | "UNKNOWN";
+  | "wallet_rejected"
+  | "insufficient_balance"
+  | "marketplace_paused"
+  | "network_error"
+  | "contract_error"
+  | "unknown";
+
+/** @deprecated Use PurchaseFailureCause */
+export type PurchaseErrorCause = PurchaseFailureCause;
 
 export interface ActionablePurchaseError {
   cause: PurchaseFailureCause;
+  /** Short, plain-language description of what went wrong. */
   message: string;
   /** What the user should do next. */
   nextStep: string;
 }
 
-const PURCHASE_ERROR_MAP: Record<PurchaseFailureCause, Omit<ActionablePurchaseError, "cause">> = {
-  WALLET_REJECTED: {
-    message: "Your wallet rejected the transaction signing request.",
-    nextStep: "Open Freighter and try again. If Freighter is locked, unlock it first.",
-  },
-  INSUFFICIENT_BALANCE: {
-    message: "Your wallet does not have enough USDC to complete this purchase.",
-    nextStep: "Top up your USDC balance and try again.",
-  },
-  MARKETPLACE_PAUSED: {
-    message: "The marketplace is temporarily paused and not accepting purchases.",
-    nextStep: "Wait for the marketplace to resume, then refresh and try again.",
-  },
-  NETWORK_ERROR: {
-    message: "The transaction could not be submitted to the Stellar network.",
-    nextStep: "Check your internet connection and retry. If the issue persists, contact support.",
-  },
-  CONTRACT_ERROR: {
-    message: "The on-chain contract rejected this transaction.",
-    nextStep: "Review the error details above. If the problem continues, contact support.",
-  },
-  UNKNOWN: {
-    message: "An unexpected error occurred during the purchase.",
-    nextStep: "Please try again. If the problem persists, contact support.",
-  },
-};
+/** Patterns indicating the user cancelled or the wallet rejected the signing prompt. */
+const _WALLET_REJECTED_PATS = [
+  /SIGNING_CANCELLED/,
+  /user declined/i,
+  /user rejected/i,
+  /request declined/i,
+  /popup closed/i,
+  /window closed/i,
+  /TRANSACTION_REJECTED/,
+  /WALLET_LOCKED/i,
+  /WALLET_PERMISSION_DENIED/i,
+  /WALLET_NOT_INSTALLED/i,
+];
+const _MARKETPLACE_PAUSED_PATS = [/paused/i, /contract is paused/i, /marketplace.*paused/i];
+const _NETWORK_PATS = [/network/i, /timeout/i, /fetch/i, /ECONNREFUSED/, /503/, /502/, /failed to fetch/i];
+const _CONTRACT_PAT = /Error\(Contract,\s*#(\d+)\)|contract error[:\s]+(\d+)|CarbonError\((\d+)\)/i;
+function _matchesAny(s: string, pats: RegExp[]) { return pats.some((p) => p.test(s)); }
 
 /**
- * Classify any thrown error from a purchase attempt and return a plain-language
- * cause, message, and recommended next step.
+ * Maps any thrown purchase error to a structured, actionable { cause, message, nextStep }.
+ *
+ * Used by both `frontend/app/buy/page.tsx` (handlePurchase) and
+ * `frontend/components/BulkPurchaseCart.tsx` (handlePurchase) instead of
+ * surfacing raw exception strings (Issue #1597).
  */
 export function getActionablePurchaseError(
   error: unknown,
   contract?: ContractName,
 ): ActionablePurchaseError {
-  const str =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-      ? error
-      : "";
-
-  // Signing was declined or the popup was dismissed
-  if (isSigningCancellation(error) || /SIGNING_CANCELLED|TRANSACTION_REJECTED/i.test(str)) {
-    return { cause: "WALLET_REJECTED", ...PURCHASE_ERROR_MAP.WALLET_REJECTED };
-  }
-
-  // Freighter locked / permission denied / not installed
-  if (/WALLET_LOCKED|WALLET_PERMISSION_DENIED|WALLET_NOT_INSTALLED/i.test(str)) {
-    return { cause: "WALLET_REJECTED", ...PURCHASE_ERROR_MAP.WALLET_REJECTED };
-  }
-
-  // Insufficient balance (XLM or USDC)
-  if (
-    getShortfall(error) ||
-    /INSUFFICIENT_XLM|insufficient balance|insufficient.*usdc/i.test(str)
-  ) {
-    const shortfall = getShortfall(error);
+  const shortfall = getShortfall(error);
+  if (shortfall) {
     return {
-      cause: "INSUFFICIENT_BALANCE",
-      message: shortfall
-        ? formatShortfallMessage(shortfall)
-        : PURCHASE_ERROR_MAP.INSUFFICIENT_BALANCE.message,
-      nextStep: PURCHASE_ERROR_MAP.INSUFFICIENT_BALANCE.nextStep,
+      cause: "insufficient_balance",
+      message: formatShortfallMessage(shortfall),
+      nextStep: `Add at least ${(shortfall.required - shortfall.available).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")} more ${shortfall.asset} to your wallet, then try again.`,
     };
   }
 
-  // Marketplace paused (contract error code or message hint)
-  if (/paused|marketplace.*paused/i.test(str)) {
-    return { cause: "MARKETPLACE_PAUSED", ...PURCHASE_ERROR_MAP.MARKETPLACE_PAUSED };
-  }
+  const str = error instanceof Error ? error.message : typeof error === "string" ? error : String(error ?? "");
 
-  // Known Soroban contract error codes → surface the specific message
-  const contractCodeMatch = str.match(
-    /Error\(Contract,\s*#(\d+)\)|contract error[:\s]+(\d+)|CarbonError\((\d+)\)/i,
-  );
-  if (contractCodeMatch) {
-    const code = parseInt(
-      contractCodeMatch[1] ?? contractCodeMatch[2] ?? contractCodeMatch[3],
-      10,
-    );
-    const contractMsg = getCarbonErrorPlainMessage(code, contract);
+  if (_matchesAny(str, _WALLET_REJECTED_PATS)) {
     return {
-      cause: "CONTRACT_ERROR",
-      message: contractMsg,
-      nextStep: PURCHASE_ERROR_MAP.CONTRACT_ERROR.nextStep,
+      cause: "wallet_rejected",
+      message: "You declined the signing request in your wallet.",
+      nextStep: "Click 'Buy Credits' again and approve the transaction in Freighter when prompted.",
     };
   }
 
-  // Network / HTTP errors
-  if (/network|fetch|ECONNREFUSED|timeout|503|502/i.test(str)) {
-    return { cause: "NETWORK_ERROR", ...PURCHASE_ERROR_MAP.NETWORK_ERROR };
+  if (str.includes("INSUFFICIENT_XLM") || str.includes("ACCOUNT_NOT_ACTIVATED")) {
+    return {
+      cause: "insufficient_balance",
+      message: "Insufficient XLM to cover transaction fees.",
+      nextStep: "Add XLM to your Stellar account to cover the network fee, then try again.",
+    };
   }
 
-  return { cause: "UNKNOWN", ...PURCHASE_ERROR_MAP.UNKNOWN };
+  if (_matchesAny(str, _MARKETPLACE_PAUSED_PATS)) {
+    return {
+      cause: "marketplace_paused",
+      message: "The marketplace is currently paused by the contract administrator.",
+      nextStep: "Check back shortly — purchases will resume once the marketplace is unpaused.",
+    };
+  }
+
+  const contractMatch = str.match(_CONTRACT_PAT);
+  if (contractMatch) {
+    const code = parseInt(contractMatch[1] ?? contractMatch[2] ?? contractMatch[3], 10);
+    return {
+      cause: "contract_error",
+      message: getCarbonErrorPlainMessage(code, contract ?? "carbon_marketplace"),
+      nextStep: "Review the details above. If the problem persists, contact support.",
+    };
+  }
+
+  if (_matchesAny(str, _NETWORK_PATS)) {
+    return {
+      cause: "network_error",
+      message: "A network error prevented the transaction from reaching the Stellar network.",
+      nextStep: "Check your internet connection and try again. If the problem continues, the network may be temporarily unavailable.",
+    };
+  }
+
+  return {
+    cause: "unknown",
+    message: str || "Something went wrong while processing your purchase.",
+    nextStep: "Please try again. If the problem persists, contact support.",
+  };
 }
 
 export type WalletErrorCode =
@@ -358,125 +356,4 @@ export function isWalletError(error: unknown, code: WalletErrorCode): boolean {
   return false;
 }
 
-// ── Actionable purchase error messages (Issue #1597) ─────────────────────────
 
-export type PurchaseErrorCause =
-  | "wallet_rejected"
-  | "insufficient_balance"
-  | "marketplace_paused"
-  | "network_error"
-  | "contract_error"
-  | "unknown";
-
-export interface ActionablePurchaseError {
-  cause: PurchaseErrorCause;
-  /** Short, plain-language description of what went wrong. */
-  message: string;
-  /** What the user should do next. */
-  nextStep: string;
-}
-
-/** Patterns that indicate the user rejected or cancelled the wallet signing prompt. */
-const WALLET_REJECTED_PATTERNS = [
-  /SIGNING_CANCELLED/,
-  /user declined/i,
-  /user rejected/i,
-  /request declined/i,
-  /popup closed/i,
-  /window closed/i,
-  /TRANSACTION_REJECTED/,
-];
-
-/** Patterns that indicate the marketplace contract is paused. */
-const MARKETPLACE_PAUSED_PATTERNS = [
-  /paused/i,
-  /contract is paused/i,
-  /marketplace.*paused/i,
-];
-
-/** Patterns that indicate a network or RPC error (not a contract error). */
-const NETWORK_ERROR_PATTERNS = [
-  /network/i,
-  /timeout/i,
-  /fetch/i,
-  /ECONNREFUSED/,
-  /503/,
-  /502/,
-  /failed to fetch/i,
-];
-
-/** Patterns for Soroban contract error codes. */
-const CONTRACT_ERROR_PATTERN = /Error\(Contract,\s*#(\d+)\)|contract error[:\s]+(\d+)|CarbonError\((\d+)\)/i;
-
-function matchesAny(str: string, patterns: RegExp[]): boolean {
-  return patterns.some((p) => p.test(str));
-}
-
-/**
- * Maps a raw purchase error to a structured, actionable message.
- *
- * Both `frontend/app/buy/page.tsx` (handlePurchase) and
- * `frontend/components/BulkPurchaseCart.tsx` (handlePurchase) should use this
- * instead of surfacing raw exception strings.
- */
-export function getActionablePurchaseError(error: unknown): ActionablePurchaseError {
-  const shortfall = getShortfall(error);
-  if (shortfall) {
-    return {
-      cause: "insufficient_balance",
-      message: formatShortfallMessage(shortfall),
-      nextStep: `Add at least ${(shortfall.required - shortfall.available).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")} more ${shortfall.asset} to your wallet, then try again.`,
-    };
-  }
-
-  const str = error instanceof Error ? error.message : typeof error === "string" ? error : String(error);
-
-  if (matchesAny(str, WALLET_REJECTED_PATTERNS)) {
-    return {
-      cause: "wallet_rejected",
-      message: "You declined the signing request in your wallet.",
-      nextStep: "Click 'Buy Credits' again and approve the transaction in Freighter when prompted.",
-    };
-  }
-
-  if (str.includes("INSUFFICIENT_XLM") || str.includes("ACCOUNT_NOT_ACTIVATED")) {
-    return {
-      cause: "insufficient_balance",
-      message: messages[str as WalletErrorCode] ?? "Insufficient balance to cover transaction fees.",
-      nextStep: "Add XLM to your Stellar account to cover the network fee, then try again.",
-    };
-  }
-
-  if (matchesAny(str, MARKETPLACE_PAUSED_PATTERNS)) {
-    return {
-      cause: "marketplace_paused",
-      message: "The marketplace is currently paused by the contract administrator.",
-      nextStep: "Check back shortly — purchases will resume once the marketplace is unpaused.",
-    };
-  }
-
-  const contractMatch = str.match(CONTRACT_ERROR_PATTERN);
-  if (contractMatch) {
-    const code = parseInt(contractMatch[1] ?? contractMatch[2] ?? contractMatch[3], 10);
-    const { getCarbonErrorPlainMessage } = require("./carbon-error-codes");
-    return {
-      cause: "contract_error",
-      message: getCarbonErrorPlainMessage(code, "carbon_marketplace"),
-      nextStep: "Review the details above. If the problem persists, contact support.",
-    };
-  }
-
-  if (matchesAny(str, NETWORK_ERROR_PATTERNS)) {
-    return {
-      cause: "network_error",
-      message: "A network error prevented the transaction from reaching the Stellar network.",
-      nextStep: "Check your internet connection and try again. If the problem continues, the network may be temporarily unavailable.",
-    };
-  }
-
-  return {
-    cause: "unknown",
-    message: str || "Something went wrong while processing your purchase.",
-    nextStep: "Please try again. If the problem persists, contact support.",
-  };
-}
