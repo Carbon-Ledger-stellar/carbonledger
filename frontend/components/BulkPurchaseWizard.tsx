@@ -72,12 +72,14 @@ function parseCSV(csvText: string): CSVRow[] {
     }
 
     const listingId = cols[0];
-    const amount = parseFloat(cols[1]);
+    const amount = Number(cols[1]);
 
     if (!listingId || listingId.length === 0) {
       rows.push({ listingId: "", amount, error: `Row ${i + 1}: Missing listing ID` });
     } else if (isNaN(amount) || amount <= 0) {
       rows.push({ listingId, amount: 0, error: `Row ${i + 1}: Invalid amount "${cols[1]}"` });
+    } else if (!Number.isInteger(amount)) {
+      rows.push({ listingId, amount: 0, error: `Row ${i + 1}: Quantity must be a whole number` });
     } else {
       rows.push({ listingId, amount });
     }
@@ -314,46 +316,51 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
     if (Number.isNaN(amount) || amount <= 0) {
       return "Amount must be greater than 0";
     }
+    if (!Number.isInteger(amount)) {
+      return "Quantity must be a whole number";
+    }
     if (amount > listing.amountAvailable) {
       return `Amount exceeds available ${formatTonnes(listing.amountAvailable)}`;
     }
     return null;
   }, []);
 
+  const setAmountError = useCallback((listingId: string, error: string | null) => {
+    setAmountErrors((prev) => {
+      const next = { ...prev };
+      if (error) next[listingId] = error;
+      else delete next[listingId];
+      return next;
+    });
+  }, []);
+
   const handleAmountChange = useCallback(
     (listing: MarketListing, raw: string) => {
-      const amount = parseFloat(raw);
+      const amount = Number(raw);
       // Keep the raw draft in cart until it parses to a valid number
       addItem(listing.listingId, amount || 0.01);
-      // Debounced real-time validation
+      // Immediate validation (no debounce) so non-integer input is rejected right away
       if (amountErrorTimers.current[listing.listingId]) {
         clearTimeout(amountErrorTimers.current[listing.listingId]);
-      }
-      amountErrorTimers.current[listing.listingId] = setTimeout(() => {
-        const error = validateAmount(listing, amount);
-        setAmountErrors((prev) => {
-          const next = { ...prev };
-          if (error) next[listing.listingId] = error;
-          else delete next[listing.listingId];
-          return next;
-        });
         delete amountErrorTimers.current[listing.listingId];
-      }, 300);
+      }
+      setAmountError(listing.listingId, validateAmount(listing, amount));
     },
-    [addItem, validateAmount]
+    [addItem, validateAmount, setAmountError]
   );
 
   const handleAmountBlur = useCallback(
     (listing: MarketListing, amount: number) => {
-      const error = validateAmount(listing, amount);
-      setAmountErrors((prev) => {
-        const next = { ...prev };
-        if (error) next[listing.listingId] = error;
-        else delete next[listing.listingId];
-        return next;
-      });
+      // Normalize fractional input by truncating to a whole number
+      let normalized = amount;
+      if (!Number.isNaN(amount) && !Number.isInteger(amount)) {
+        normalized = Math.trunc(amount);
+        if (normalized < 1) normalized = 1;
+        addItem(listing.listingId, normalized);
+      }
+      setAmountError(listing.listingId, validateAmount(listing, normalized));
     },
-    [validateAmount]
+    [addItem, validateAmount, setAmountError]
   );
 
   async function handleConnect() {
@@ -640,9 +647,9 @@ export default function BulkPurchaseWizard({ availableListings, onComplete }: Pr
                   <div className="bpw-item-controls" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                     <input
                       type="number"
-                      min={0.01}
+                      min={1}
                       max={listing.amountAvailable}
-                      step={0.01}
+                      step={1}
                       value={amount}
                       onChange={(e) => handleAmountChange(listing, e.target.value)}
                       onBlur={() => handleAmountBlur(listing, amount)}
