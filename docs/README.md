@@ -34,7 +34,7 @@ correct](#keeping-the-index-correct)).
 | [Quick Reference](QUICK_REFERENCE.md) | Common commands and values at a glance |
 | [Troubleshooting](TROUBLESHOOTING.md) | Solutions to common problems |
 | [Folder Structure](folder-structure.md) | Repository layout |
-| [Glossary](glossary.md) | Carbon-market and technical terms |
+| [Glossary](GLOSSARY.md) | Carbon-market and technical terms |
 
 ## Architecture
 
@@ -60,6 +60,8 @@ correct](#keeping-the-index-correct)).
 | [API Overview](API.md) | REST API overview |
 | [API Versioning & Deprecation Policy](api-versioning.md) | `/api/v1` versioning and the deprecation lifecycle |
 | [GraphQL API](GRAPHQL_API.md) | GraphQL schema and queries |
+| [API Key Authentication](API_KEY_AUTHENTICATION.md) | Creating, using, rotating and revoking third-party API keys; per-tier rate limits |
+| [Realtime API (WebSocket and SSE)](REALTIME_API.md) | `/ws` WebSocket protocol and the indexer `/events` SSE stream |
 | [Error Codes](error-codes.md) | Contract error codes with causes and frontend mapping |
 | [Webhook Verification Examples](WEBHOOK_VERIFICATION_EXAMPLES.md) | Verifying webhook signatures |
 | [Satellite Webhook Authentication](satellite-webhook-auth.md) | Authenticating satellite-data webhooks |
@@ -103,6 +105,7 @@ correct](#keeping-the-index-correct)).
 | [Deployment Guide](DEPLOYMENT_GUIDE.md) | Main deployment guide |
 | [Deployment (production)](deployment.md) | Production deployment instructions |
 | [Full Stack Deployment](FULL_STACK_DEPLOYMENT.md) | Testnet & mainnet VPS/systemd deployment |
+| [Docker Swarm Deployment Notes](SWARM_DEPLOYMENT.md) | Settings to add when deploying to a Swarm cluster |
 | [Deployment Runbooks](DEPLOYMENT_RUNBOOKS.md) | Step-by-step deployment runbooks |
 | [Deployment Checklist](DEPLOYMENT_CHECKLIST.md) | Project registration with documents — release checklist |
 | [Testnet Guide](TESTNET_GUIDE.md) | Stellar testnet setup and usage |
@@ -122,6 +125,8 @@ correct](#keeping-the-index-correct)).
 | [Disaster Recovery Plan](DISASTER_RECOVERY_PLAN.md) | Organisation-wide DR plan |
 | [Disaster Recovery Plan (infrastructure)](disaster-recovery-plan.md) | RPO/RTO, backup inventory and recovery steps |
 | [DR Testing Schedule](DR_TESTING_SCHEDULE.md) | When and how DR is exercised |
+| [DR Test Results Template](templates/DR_TEST_RESULTS_TEMPLATE.md) | Template for recording DR test results |
+| [Recovery Procedures](recovery-procedures.md) | Emergency pause, freeze and recovery procedures for the contracts |
 | [Failover Runbooks](FAILOVER_RUNBOOKS.md) | Database, API and network failover |
 | [Failover Checklist](FAILOVER_CHECKLIST.md) | Checklist for running a failover |
 | [RDS Cross-Region Failover](RDS_CROSS_REGION_FAILOVER.md) | RDS cross-region failover runbook |
@@ -158,6 +163,7 @@ correct](#keeping-the-index-correct)).
 | Document | Description |
 |----------|-------------|
 | [Testing Strategy](TESTING_STRATEGY.md) | Overall testing approach |
+| [Acceptance Criteria Traceability Matrix](ACCEPTANCE_CRITERIA_VERIFICATION.md) | Generated map from acceptance criteria to tests |
 | [Cross-Contract Integration Testing](integration-testing.md) | Running the multi-contract integration tests |
 | [Contract Upgrade Tests](UPGRADE_TEST_README.md) | Upgrade test suite (also listed under Smart Contracts) |
 | [Oracle Testing Guide](testing-guide.md) | Testing the oracle service |
@@ -200,6 +206,7 @@ correct](#keeping-the-index-correct)).
 | Document | Description |
 |----------|-------------|
 | [Development Guidelines](development-guidelines.md) | Frontend and backend coding guidelines |
+| [Documentation Assets](assets/README.md) | Images used in the guides |
 | [Pause UX Guide](pause-ux-guide.md) | Personas, interaction patterns and accessibility for pause UI |
 | [Pause User Flow Diagrams](pause-user-flow-diagrams.md) | Sequence diagrams for pause scenarios |
 | [Pause UI Usage Guidelines](pause-ui-usage-guidelines.md) | Implementing the pause UI |
@@ -225,7 +232,7 @@ out of date.
 
 | Document | Description |
 |----------|-------------|
-| [Issue Backlog](ISSUES.md) | Original list of contributor issues (proposed work) |
+| [Issue Backlog](ISSUE_BACKLOG.md) | Original list of contributor issues (proposed work) |
 | [PR: Contract Error Code Reference](pr-error-codes-reference.md) | PR description |
 | [PR: Fuzz Tests](pr-fuzz-tests.md) | PR description — property-based fuzz tests |
 | [PR: Log Aggregation](pr-log-aggregation.md) | PR description — Loki, Promtail and Grafana |

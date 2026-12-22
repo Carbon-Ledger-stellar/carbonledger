@@ -35,8 +35,8 @@ jobs:
     name: Static checks + NetworkPolicy simulation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - run: pip install pytest==8.3.4 pyyaml==6.0.2
@@ -46,7 +46,7 @@ jobs:
     name: Kubernetes manifest schema validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: kubeconform
         run: |
           docker run --rm -v "$PWD/deploy/kubernetes:/k:ro" ghcr.io/yannh/kubeconform:v0.6.7 \
@@ -58,7 +58,7 @@ jobs:
     name: Prometheus config and alert tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: promtool check config (docker-compose)
         run: |
           docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
@@ -72,7 +72,7 @@ jobs:
     name: nginx config + live security headers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Start nginx with stub upstreams
         run: |
           mkdir -p /tmp/certs
@@ -127,7 +127,7 @@ jobs:
     name: Dockerfile scan (no root user)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Trivy misconfiguration scan
         # DS002 "Image user should not be 'root'" is HIGH: fail on any HIGH/CRITICAL.
         run: |

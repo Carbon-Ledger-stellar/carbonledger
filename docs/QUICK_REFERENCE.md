@@ -256,6 +256,15 @@ The tables below are generated from [`.env.example`](../.env.example) by `script
 | `ADMIN_SECRET_KEY` 🔒 | Optional | — *(secrets manager)* | Admin signing secret key, read from VAULT_SECRET_PATH. |
 | `ADMIN_PUBLIC_KEY` | Optional | — | Admin public key (G...). Non-sensitive; may stay in env. |
 
+### AWS / S3 Document Storage
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `AWS_REGION` | Optional | `us-east-1` | AWS region for backups, other AWS calls, and the S3 client that generates presigned URLs (issue #1671). |
+| `AWS_S3_BUCKET` | Optional | — | S3 bucket holding project documents served through presigned URLs. |
+| `AWS_ACCESS_KEY_ID` 🔒 | Optional | — *(secrets manager)* | AWS access key (or use an instance role instead). |
+| `AWS_SECRET_ACCESS_KEY` 🔒 | Optional | — *(secrets manager)* | AWS secret key (or use an instance role instead). |
+
 ### Database
 
 | Variable | Required | Default | Description |
@@ -270,6 +279,7 @@ The tables below are generated from [`.env.example`](../.env.example) by `script
 | `DB_POOL_MAX` | Optional | `20` | Max connections Prisma may open to PostgreSQL (#1024 acceptance criterion: 20). Rule of thumb: (num_cores * 2) + 1, capped by pg max_connections / num_replicas. Single 4-core replica → 10. Three 4-core replicas → 10 each (30 total ≤ pg default 100). High-traffic dedicated DB → 20–25. Never exceed: pg max_connections / replicas - 5. |
 | `DB_POOL_TIMEOUT_MS` | Optional | `10000` | Milliseconds to wait for a free connection before throwing P2024 (default: 10000). Increase to 30000 under heavy batch processing; decrease to 5000 for latency-sensitive APIs. |
 | `DB_CONNECT_TIMEOUT_S` | Optional | `10` | Seconds to wait when opening a new TCP connection to PostgreSQL (default: 10). |
+| `SHUTDOWN_DRAIN_TIMEOUT_MS` | Optional | `30000` | Milliseconds to wait for in-flight HTTP requests to finish after SIGTERM before closing database/Redis connections (default: 30000). Keep the container termination grace period above this value (35 s in infra/kubernetes and docker-compose stop_grace_period). |
 | `DB_POOL_IDLE_TIMEOUT_MS` | Optional | `900000` | Milliseconds before an idle connection is eligible for release (#1024: 900000 = 900 s = 15 min). Passed to Prisma as idle_timeout=900 (seconds). Reduce to 300000 (5 min) under memory-constrained environments. |
 
 ### Slow Query Logging
@@ -283,7 +293,7 @@ The tables below are generated from [`.env.example`](../.env.example) by `script
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `JWT_SECRET` 🔒 | **Required** | — *(secrets manager)* | HMAC key that signs and verifies API access tokens. |
-| `JWT_EXPIRY` | Optional | `7d` | Access-token lifetime (e.g. 15m, 1h, 7d). |
+| `JWT_EXPIRY` | Optional | `15m` | Access-token lifetime. Hard-capped at 15m in AuthService; refresh tokens (opaque, rotated on every use) last 7 days of inactivity. |
 
 ### Redis (BullMQ job queue)
 
@@ -300,6 +310,9 @@ The tables below are generated from [`.env.example`](../.env.example) by `script
 | `IPFS_API_URL` | Optional | `https://api.pinata.cloud` | Pinata API base URL used to pin certificates and project documents. |
 | `IPFS_API_KEY` 🔒 | Optional | — *(secrets manager)* | Pinata API key. |
 | `IPFS_SECRET_KEY` 🔒 | Optional | — *(secrets manager)* | Pinata API secret. |
+| `IPFS_RETRY_ATTEMPTS` | Optional | `5` | Retry policy for transient Pinata failures (5xx / 429 / network), #1693. Uploads that still fail are moved to the carbonledger-ipfs-retry queue. |
+| `IPFS_RETRY_BASE_DELAY_MS` | Optional | `1000` | Retry policy for transient Pinata failures (5xx / 429 / network), #1693. Uploads that still fail are moved to the carbonledger-ipfs-retry queue. |
+| `IPFS_RETRY_MAX_DELAY_MS` | Optional | `60000` | Retry policy for transient Pinata failures (5xx / 429 / network), #1693. Uploads that still fail are moved to the carbonledger-ipfs-retry queue. |
 
 ### Email / SMTP
 
@@ -360,9 +373,6 @@ The tables below are generated from [`.env.example`](../.env.example) by `script
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `BACKUP_S3_BUCKET` | Optional | `carbonledger-db-backups-testnet` | S3 bucket name for daily pg_dump backups (created by Terraform). Format: carbonledger-db-backups-<workspace> (e.g. carbonledger-db-backups-production) |
-| `AWS_REGION` | Optional | `us-east-1` | AWS region for backups and other AWS calls. |
-| `AWS_ACCESS_KEY_ID` 🔒 | Optional | — *(secrets manager)* | AWS access key (or use an instance role instead). |
-| `AWS_SECRET_ACCESS_KEY` 🔒 | Optional | — *(secrets manager)* | AWS secret key (or use an instance role instead). |
 
 ### Frontend (Next.js public vars)
 

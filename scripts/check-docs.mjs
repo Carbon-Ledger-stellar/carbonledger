@@ -41,7 +41,7 @@ const STRICT_LINK_DOCS = [
 
 // Docs that describe proposed (not yet written) work, so may name scripts
 // that do not exist yet.
-const SCRIPT_CHECK_EXEMPT = new Set([path.join(DOCS, 'ISSUES.md')]);
+const SCRIPT_CHECK_EXEMPT = new Set([path.join(DOCS, 'ISSUE_BACKLOG.md')]);
 
 // Package roots a doc may `cd` into before running `scripts/...`.
 const PACKAGE_DIRS = ['backend', 'frontend', 'contracts', 'oracle', 'indexer'].map((d) => path.join(ROOT, d));

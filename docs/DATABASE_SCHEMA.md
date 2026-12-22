@@ -576,7 +576,7 @@ python3 backend/scripts/generate_schema_docs.py
 
 > Generated from `backend/prisma/schema.prisma` and `backend/prisma/migrations/*/migration.sql` by `python3 backend/scripts/generate_schema_docs.py`. **Do not edit by hand.** Describe a Prisma table with `///` comments on the model and its fields. Describe a raw-SQL table with `COMMENT ON TABLE` or in `backend/prisma/schema-docs.json`. CI (`.github/workflows/schema-docs.yml`) fails when this section is out of date.
 
-**49 tables:** 41 Prisma models and 8 tables created only by raw-SQL migrations.
+**50 tables:** 42 Prisma models and 8 tables created only by raw-SQL migrations.
 
 ### Table index
 
@@ -592,6 +592,7 @@ python3 backend/scripts/generate_schema_docs.py
 | [`OracleJob`](#table-oraclejob) | Prisma model `OracleJob` | Idempotent off-chain record of a monitoring or price submission queued for the Soroban oracle contract. |
 | [`OracleSyncState`](#table-oraclesyncstate) | Prisma model `OracleSyncState` | Progress cursor and status of OracleSyncService, which pulls oracle data from the chain into MonitoringData. |
 | [`User`](#table-user) | Prisma model `User` | An account identified by its Stellar public key. |
+| [`PasswordResetToken`](#table-passwordresettoken) | Prisma model `PasswordResetToken` | Single-use password reset tokens. |
 | [`NotificationPreference`](#table-notificationpreference) | Prisma model `NotificationPreference` | Per-user email notification opt-ins and locale. |
 | [`EmailLog`](#table-emaillog) | Prisma model `EmailLog` | Delivery log of every transactional email sent by MailService / the mail queue processor, for retries and support investigations. |
 | [`AuditLog`](#table-auditlog) | Prisma model `AuditLog` | General-purpose, hash-chained audit trail of user and system actions (previousHash → entryHash). |
@@ -646,6 +647,7 @@ erDiagram
     CarbonProject ||--o{ MarketListing : "projectId"
     CreditBatch ||--o{ MarketListing : "batchId"
     CarbonProject ||--o{ MonitoringData : "projectId"
+    User ||--o{ PasswordResetToken : "userId"
     User ||--o| NotificationPreference : "userId"
     CarbonProject |o--o{ IPFSFile : "projectId"
     CreditBatch |o--o{ IPFSFile : "batchId"
@@ -690,6 +692,11 @@ erDiagram
         text id PK
         text publicKey UK
         text email UK
+    }
+    PasswordResetToken {
+        text id PK
+        text tokenHash UK
+        text userId FK
     }
     NotificationPreference {
         text id PK
@@ -785,7 +792,7 @@ A batch of credits minted for one project vintage with a contiguous serial range
 
 - `projectId` → [`CarbonProject`](#table-carbonproject)`.projectId` (many-to-one)
 
-**Indexes and constraints:** `INDEX (projectId, vintageYear, status)`; `INDEX (deletedAt)`; `INDEX (projectId, status)`; `INDEX (serialStart)`; `INDEX (serialEnd)`; `INDEX (serialStart, serialEnd)`; `INDEX (batchId)`
+**Indexes and constraints:** `INDEX (projectId, vintageYear, status)`; `INDEX (projectId)`; `INDEX (deletedAt)`; `INDEX (projectId, status)`; `INDEX (serialStart)`; `INDEX (serialEnd)`; `INDEX (serialStart, serialEnd)`; `INDEX (batchId)`
 
 <a id="table-retirementrecord"></a>
 
@@ -1022,6 +1029,29 @@ An account identified by its Stellar public key. Created on first wallet login; 
 | `createdAt` | `timestamp(3)` | no | `now()` |  |  |
 
 **Indexes and constraints:** `INDEX (deletedAt)`; `INDEX (retentionUntil)`
+
+<a id="table-passwordresettoken"></a>
+
+#### PasswordResetToken
+
+Single-use password reset tokens. Tokens expire 1 hour after creation (issue #1670) and are invalidated (usedAt set) after a successful reset.
+
+*Defined in:* `backend/prisma/schema.prisma`
+
+| Column | Type | Null | Default | Constraints | Notes |
+|---|---|---|---|---|---|
+| `id` | `text` | no | `cuid() (app)` | PK |  |
+| `tokenHash` | `text` | no |  | UNIQUE |  |
+| `userId` | `text` | no |  | FK |  |
+| `expiresAt` | `timestamp(3)` | no |  |  |  |
+| `usedAt` | `timestamp(3)` | yes |  |  |  |
+| `createdAt` | `timestamp(3)` | no | `now()` |  |  |
+
+**Relationships:**
+
+- `userId` → [`User`](#table-user)`.id` (many-to-one, on delete Cascade)
+
+**Indexes and constraints:** `INDEX (userId)`; `INDEX (expiresAt)`
 
 <a id="table-notificationpreference"></a>
 

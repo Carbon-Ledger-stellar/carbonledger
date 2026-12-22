@@ -142,7 +142,7 @@ rule {
 > scratch database and copy the `pause_events` rows across if you only need
 > pause history.
 
-> **Not yet implemented:** `scripts/restore-pause-events.sh` and `scripts/test-restore-pause-events-monthly.sh` are not in the repository, and the 365-day retention rule is not in Terraform. See [Known gaps](#known-gaps-not-yet-corrected). Until they exist, restore pause history from a full `daily/` backup with `pg_restore --data-only --table=pause_events`.
+> **Not yet implemented:** `restore-pause-events.sh` and `test-restore-pause-events-monthly.sh` are not in the repository, and the 365-day retention rule is not in Terraform. See [Known gaps](#known-gaps-not-yet-corrected). Until they exist, restore pause history from a full `daily/` backup with `pg_restore --data-only --table=pause_events`.
 
 ```bash
 # Restore the most recent full backup into the live database
@@ -378,7 +378,7 @@ Record each manual or production restore test in this table. Scheduled CI runs k
 These were found during the same review. They need infrastructure or code changes beyond this document:
 
 - **Pause-events retention:** `infra/main/storage.tf` has no `pause-events/` rule, and the bucket-wide 30-day rule also expires `pause-events/` objects. The 365-day retention described above is **not enforced** yet.
-- **Pause-events restore tooling:** `scripts/restore-pause-events.sh`, `scripts/test-restore-pause-events-monthly.sh` and the `carbonledger-pause-events-backup` systemd units referenced above are not in the repository. No Kubernetes CronJob manifests exist either. Only the systemd units in `scripts/systemd/` are provided.
+- **Pause-events restore tooling:** `restore-pause-events.sh`, `test-restore-pause-events-monthly.sh` and the `carbonledger-pause-events-backup` systemd units referenced above are not in the repository. No Kubernetes CronJob manifests exist either. Only the systemd units in `scripts/systemd/` are provided.
 - **`backup_metrics` table:** migration `20260829000001_add_backup_metrics` exists, but there is no model in `schema.prisma`. Restore-metric inserts are best-effort (`|| true`) and are skipped on databases built from the schema.
 - **Migration replay:** `prisma migrate deploy` on an empty database stops at `20260828000000_add_performance_indexes` (`CREATE INDEX CONCURRENTLY cannot run inside a transaction block`). This does not affect restores, because `pg_dump` captures the built schema. It does affect rebuilding a database from migrations, which is why the CI test uses `prisma db push`.
 
