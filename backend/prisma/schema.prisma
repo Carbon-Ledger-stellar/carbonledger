@@ -326,9 +326,26 @@ model User {
   retentionUntil          DateTime?
   createdAt               DateTime                 @default(now())
   notificationPreferences NotificationPreference?
+  passwordResetTokens     PasswordResetToken[]
 
   @@index([deletedAt])
   @@index([retentionUntil])
+}
+
+/// Single-use password reset tokens. Tokens expire 1 hour after creation
+/// (issue #1670) and are invalidated (usedAt set) after a successful reset.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 /// Per-user email notification opt-ins and locale. Read by
