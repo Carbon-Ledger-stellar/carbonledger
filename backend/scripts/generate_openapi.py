@@ -585,10 +585,10 @@ P["/api/v1/admin/satellite/quarantine/{id}"] = {"get": op("get", "Get quarantine
 P["/api/v1/admin/satellite/quarantine/{id}/review"] = {"post": op("post", "Review quarantined record (admin)", "admin", ADMIN, params=ids(["id"]))}
 
 # -------------------- public API --------------------
-P["/api/v1/v1/projects"] = {"get": op("get", "Public: list projects", "public-api", API_KEY)}
-P["/api/v1/v1/credits/batch/{batchId}"] = {"get": op("get", "Public: credit batch", "public-api", API_KEY, params=ids(["batchId"]))}
-P["/api/v1/v1/certificates/{retirementId}"] = {"get": op("get", "Public: certificate", "public-api", API_KEY, params=ids(["retirementId"]))}
-P["/api/v1/v1/api-keys"] = {"post": op("post", "Provision API key", "public-api", JWT)}
+P["/api/v1/public/projects"] = {"get": op("get", "Public: list projects", "public-api", API_KEY)}
+P["/api/v1/public/credits/batch/{batchId}"] = {"get": op("get", "Public: credit batch", "public-api", API_KEY, params=ids(["batchId"]))}
+P["/api/v1/public/certificates/{retirementId}"] = {"get": op("get", "Public: certificate", "public-api", API_KEY, params=ids(["retirementId"]))}
+P["/api/v1/public/api-keys"] = {"post": op("post", "Provision API key", "public-api", JWT)}
 P["/api/v1/public/serial/{number}"] = {"get": op("get", "Public serial lookup", "public-api", PUBLIC, params=ids(["number"]))}
 P["/api/v1/public/serials"] = {"post": op("post", "Bulk public serial lookup", "public-api", PUBLIC)}
 

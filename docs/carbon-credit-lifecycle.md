@@ -2,6 +2,8 @@
 
 > **Complete reference for the CarbonLedger credit lifecycle** — actors, contract functions, on-chain data, off-chain data, error conditions, and edge cases for each stage.
 
+> **Terminology:** [verification](GLOSSARY.md#verification), [issuance](GLOSSARY.md#issuance), [batch](GLOSSARY.md#batch-credit-batch), [vintage](GLOSSARY.md#vintage-vintage-year), [serial number](GLOSSARY.md#serial-number), [retirement](GLOSSARY.md#retirement), [beneficiary](GLOSSARY.md#retirement-beneficiary), [certificate](GLOSSARY.md#retirement-certificate), [suspension](GLOSSARY.md#suspension). See the [Glossary](GLOSSARY.md) for all terms.
+
 ---
 
 ## Table of Contents

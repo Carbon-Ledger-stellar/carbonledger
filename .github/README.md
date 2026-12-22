@@ -15,14 +15,14 @@ This directory contains all CI/CD workflow definitions for CarbonLedger.
 | `cd-testnet.yml` | After CI succeeds on `main` | Build and deploy to testnet |
 | `smoke-tests.yml` | After Testnet CD completes | Post-deploy smoke tests for API, contracts, frontend |
 | `ci-test-annotations.yml` | After CI completes | Parse test results and post PR annotations + summary comment |
-| `backend-integration.yml` | PR touching `backend/`, push to `main` | Full integration test suite with real PostgreSQL |
+| `backend-integration.yml` | PR touching `backend/`, push to `main` | `integration-tests` job: full integration suite with real PostgreSQL + Redis services |
 | `browser-compatibility.yml` | PR touching `frontend/`, push to `main` | Playwright browser/wallet compatibility matrix |
 | `visual-regression.yml` | PR to `main`/`develop` | Playwright visual regression screenshots |
 | `contract-redeploy.yml` | Manual dispatch | Redeploy Soroban contracts to testnet |
 | `staging.yml` | Push to `develop` | Staging deployment pipeline |
 | `container-security-scan.yml` | PR, push to `main` | Trivy container image vulnerability scan |
 | `e2e-nightly.yml` | Nightly cron | Extended E2E suite |
-| `backend-tests.yml` | PR touching `backend/` | Focused backend unit test run |
+| `backend-tests.yml` | PR/push touching `backend/` | `unit-tests` job: backend unit suite with **no** service containers; runs in parallel with `backend-integration.yml` for fast feedback (#1790) |
 
 ---
 

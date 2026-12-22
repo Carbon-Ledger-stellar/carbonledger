@@ -2,6 +2,71 @@
 import { useState, useRef } from "react";
 import { useOfflineSync } from "../../../hooks/useOfflineSync";
 import { useNetworkStatus } from "../../../hooks/useNetworkStatus";
+import RegistryCombobox from "../../../components/RegistryCombobox";
+
+/** All recognised accreditation bodies / registries (50+). */
+const ACCREDITATION_BODIES = [
+  "Gold Standard",
+  "Verra VCS",
+  "American Carbon Registry",
+  "Climate Action Reserve",
+  "Plan Vivo",
+  "Social Carbon",
+  "Cercarbono",
+  "BioCarbon Fund",
+  "China GHG Voluntary Emission Reduction",
+  "Korea Offset Credit",
+  "J-Credit Scheme (Japan)",
+  "Australian Carbon Credit Units (ACCU)",
+  "New Zealand Emissions Trading Scheme",
+  "Alberta Emission Offset",
+  "British Columbia Offset Program",
+  "Ontario Greenhouse Gas Emissions Performance Standards",
+  "Quebec Carbon Market",
+  "California Compliance Offset Program",
+  "Regional Greenhouse Gas Initiative (RGGI)",
+  "Chicago Climate Exchange (CCX)",
+  "ISO 14064",
+  "ISO 14065",
+  "ISO 14067",
+  "CDM (Clean Development Mechanism)",
+  "JI (Joint Implementation)",
+  "CORSIA (Carbon Offsetting and Reduction Scheme for International Aviation)",
+  "REDD+ National",
+  "REDD+ Jurisdictional",
+  "Avoided Deforestation Partners",
+  "Sustainable Forestry Initiative",
+  "FSC Forest Carbon",
+  "CarbonFix Standard",
+  "Wildlife Works Carbon (REDD+)",
+  "South Pole Carbon Asset Management",
+  "Natural Forest Standard",
+  "Ocean Carbon Standard",
+  "Blue Carbon Initiative",
+  "Peatland Code (UK)",
+  "Woodland Carbon Code (UK)",
+  "Carbon Farming Initiative (Australia)",
+  "Soil Carbon Initiative",
+  "Methane Finance Study Group",
+  "EcoRegistry (Latin America)",
+  "BRS Carbon (Brazil)",
+  "Mexican Carbon Platform",
+  "Verified Carbon Standard (early VCS)",
+  "CCB Standards (Climate, Community & Biodiversity)",
+  "W+ Standard (Women's Empowerment)",
+  "SD VISta (Sustainable Development Verified Impact Standard)",
+  "CCBS Gold Level",
+  "TREES (Architecture for REDD+ Transactions)",
+  "GoldPlus Standard",
+  "Biochar Carbon Standard",
+  "Soil & Biochar Standard",
+  "Avoided Methane – Landfill",
+  "Refrigerants, Naturally!",
+  "HFC Refrigerant Offset Program",
+  "Energy Efficiency Standard (EES)",
+  "Cleaner Cookstoves Carbon Protocol",
+];
+
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
 
@@ -118,16 +183,18 @@ export default function VerifierApplyPage() {
             style={inputStyle} />
         </label>
 
-        <label>
+        <label style={{ display: "grid", gap: "0.25rem" }}>
           Accreditation Body
-          <select required value={form.accreditationBody} onChange={set("accreditationBody")}
-            style={inputStyle}>
-            <option value="">Select...</option>
-            <option value="Gold Standard">Gold Standard</option>
-            <option value="Verra VCS">Verra VCS</option>
-            <option value="American Carbon Registry">American Carbon Registry</option>
-            <option value="Climate Action Reserve">Climate Action Reserve</option>
-          </select>
+          <RegistryCombobox
+            id="accreditationBody"
+            value={form.accreditationBody}
+            onChange={(v) => setForm(f => ({ ...f, accreditationBody: v }))}
+            options={ACCREDITATION_BODIES}
+            placeholder="Search registries…"
+            ariaLabel="Accreditation body"
+            required
+            inputStyle={inputStyle}
+          />
         </label>
 
         <label>

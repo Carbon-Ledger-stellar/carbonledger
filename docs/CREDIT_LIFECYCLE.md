@@ -2,9 +2,12 @@
 
 Complete guide to the lifecycle of carbon credits in CarbonLedger: from project registration through verification, minting, and retirement.
 
+> **Terminology:** [verification](GLOSSARY.md#verification), [methodology score](GLOSSARY.md#methodology-score), [issuance](GLOSSARY.md#issuance), [batch](GLOSSARY.md#batch-credit-batch), [vintage](GLOSSARY.md#vintage-vintage-year), [serial number](GLOSSARY.md#serial-number), [retirement](GLOSSARY.md#retirement), [certificate](GLOSSARY.md#retirement-certificate). See the [Glossary](GLOSSARY.md) for all terms.
+
 ## Table of Contents
 - [Lifecycle Overview](#lifecycle-overview)
 - [Lifecycle Diagram](#lifecycle-diagram)
+  - [On-chain retirement event](#on-chain-retirement-event)
 - [State Transitions](#state-transitions)
 - [Error Scenarios](#error-scenarios)
 - [API Examples](#api-examples)
@@ -71,62 +74,71 @@ States:
   - MINTED                  (3)
   - ACTIVE                  (4)
   - TRANSFERRED             (5)
-  - RETIRED                 (6)
-  - INVALID                 (7)
-
-Transitions:
-  PENDING_VERIFICATION → VERIFIED (on verification approval)
-  PENDING_VERIFICATION → INVALID (on verification rejection)
-  VERIFIED → MINTED (on blockchain confirmation)
-  MINTED → ACTIVE (on initial credit allocation)
-  ACTIVE → TRANSFERRED (on credit transfer to another account)
-  ACTIVE → RETIRED (on credit retirement request)
-  TRANSFERRED → RETIRED (on credit retirement request)
-  TRANSFERRED → ACTIVE (optional, on re-receipt)
-  Any state → INVALID (on fraud detection or override)
+  - RETIRED                 (6)  terminal: credits burned, out of circulation
+  - INVALID                 (7)  terminal: blocked
 ```
+
+| # | From → To | Actor | Condition / trigger |
+|---|-----------|-------|---------------------|
+| 1 | *(start)* → PENDING_VERIFICATION | Project owner | Project registered and reduction evidence submitted |
+| 2 | PENDING_VERIFICATION → VERIFIED | Verifier | Verification report approved |
+| 3 | PENDING_VERIFICATION → INVALID | Verifier | Verification report rejected |
+| 4 | VERIFIED → MINTED | Admin (`POST /api/v1/credits/mint`, `admin` role) | Mint transaction confirmed on-chain |
+| 5 | MINTED → ACTIVE | Indexer (system) | `(c_ledger, minted)` event indexed; balance allocated to the owner |
+| 6 | MINTED → INVALID | System | Allocation fails or oracle mismatch |
+| 7 | ACTIVE → TRANSFERRED | Holder | Transfer or marketplace sale; sufficient available balance; no transfer restriction |
+| 8 | TRANSFERRED → ACTIVE | New holder | Credits received and held (optional re-receipt) |
+| 9 | **ACTIVE → RETIRED** | **Holder** (`corporation` or `admin` role) | `retire_credits` called with holder auth; balance ≥ amount; contract not paused; reason and beneficiary supplied |
+| 10 | **TRANSFERRED → RETIRED** | **Holder** (`corporation` or `admin` role) | Same as #9 |
+| 11 | ACTIVE / TRANSFERRED → INVALID | Admin | Fraud detected or administrative override |
+| 12 | RETIRED → *(end)* | Indexer (system) | `(c_ledger, retired)` event indexed; `CreditBatch.status` → `Retired`; retirement certificate issued |
+
+RETIRED is terminal. No transition leaves it, and retired credits can never be transferred, listed or retired again. Partial retirement splits the balance: the retired amount moves to RETIRED and the remainder stays ACTIVE or TRANSFERRED.
 
 ### Visual State Diagram
 
+The source for this diagram is [`docs/diagrams/credit-lifecycle.mmd`](diagrams/credit-lifecycle.mmd). Edit that file, then copy the diagram body into the block below. Edge labels read *Actor — condition*.
+
+```mermaid
+stateDiagram-v2
+    direction TB
+
+    [*] --> PENDING_VERIFICATION: Project owner — registers project, submits reduction evidence
+
+    PENDING_VERIFICATION --> VERIFIED: Verifier — approves verification report
+    PENDING_VERIFICATION --> INVALID: Verifier — rejects verification report
+
+    VERIFIED --> MINTED: Admin — POST /credits/mint, mint tx confirmed on-chain
+    MINTED --> ACTIVE: Indexer — (c_ledger, minted) event, balance allocated
+    MINTED --> INVALID: System — allocation fails or oracle mismatch
+
+    ACTIVE --> TRANSFERRED: Holder — transfer or sale, sufficient balance
+    TRANSFERRED --> ACTIVE: New holder — credits received and held
+
+    ACTIVE --> RETIRED: Holder (corporation/admin) — retire_credits, holder auth, balance ≥ amount, not paused
+    TRANSFERRED --> RETIRED: Holder (corporation/admin) — retire_credits, holder auth, balance ≥ amount, not paused
+
+    ACTIVE --> INVALID: Admin — fraud detected or override
+    TRANSFERRED --> INVALID: Admin — fraud detected or override
+
+    RETIRED --> [*]: (c_ledger, retired) event indexed, certificate issued
+    INVALID --> [*]
+
+    note right of RETIRED
+        Terminal and irreversible: credits are burned
+        and removed from circulation.
+    end note
 ```
-                    ┌─────────────────────────────┐
-                    │   PENDING_VERIFICATION      │
-                    │   (Awaiting 3rd party)      │
-                    └────┬────────────────┬────────┘
-                         │                │
-                    (approved)        (rejected)
-                         │                │
-                         ▼                ▼
-                    ┌──────────┐    ┌──────────┐
-                    │ VERIFIED │    │ INVALID  │
-                    └────┬─────┘    │ (Blocked)│
-                         │          └──────────┘
-                    (mint on chain)
-                         │
-                         ▼
-                    ┌──────────────────────────┐
-                    │   MINTED (On Blockchain) │
-                    │   Tx confirmed           │
-                    └────┬───────────┬──────────┘
-                         │           │
-                    (allocation) (failed allocation)
-                         │           │
-                         ▼           ▼
-                    ┌──────────┐ ┌────────────┐
-                    │  ACTIVE  │ │  INVALID   │
-                    │(Usable)  │ │  (Blocked) │
-                    └────┬─────┘ └────────────┘
-                         │
-        ┌────────┬────────┴───────┬────────┐
-        │        │                │        │
-    (retire) (transfer)    (hold) (partial retire)
-        │        │                │        │
-        ▼        ▼                ▼        ▼
-    ┌─────┐ ┌──────────┐      ┌──────┐ ┌─────┐
-    │RETIRED│ │TRANSFERRED│      │ACTIVE│ │RETIRED
-    │(Burned)│ │(New Owner)│      │(Hold)│ │(Partial)
-    └─────┘ └──────────┘      └──────┘ └─────┘
-```
+
+### On-chain retirement event
+
+Retirement (transitions #9 and #10) is enforced on-chain by `carbon_credit::retire_credits` ([`contracts/carbon_credit/src/lib.rs`](../contracts/carbon_credit/src/lib.rs)). The function requires the holder's signature (`holder.require_auth()`), rejects calls while the contract is paused, burns the amount from the holder's balance and emits:
+
+| Topic | Payload |
+|-------|---------|
+| `(c_ledger, retired)` | `CreditRetiredEvent { retirement_id, batch_id, project_id, amount, retired_by, beneficiary, timestamp }` |
+
+The backend indexer consumes this event to increment `CarbonProject.totalCreditsRetired` and set `CreditBatch.status` to `Retired` (transition #12). Full event reference: [Contract Events: `carbon_credit`](contract-events.md#carbon_credit) and [backend indexing](contract-events.md#backend_indexing).
 
 ---
 

@@ -73,4 +73,4 @@ npm run test:db:reset  # Reset and re-run migrations
 
 ## 📊 CI/CD
 
-Tests run automatically in GitHub Actions on every push and PR. Check `.github/workflows/backend-tests.yml` for configuration.
+Tests run automatically in GitHub Actions on every push and PR. Integration tests (this suite) run in `.github/workflows/backend-integration.yml`; unit tests run separately, without a database, in `.github/workflows/backend-tests.yml`.

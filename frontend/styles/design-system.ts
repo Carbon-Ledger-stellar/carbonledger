@@ -173,8 +173,45 @@ export const statusBadge = (status: string) => {
     Rejected:  colors.rejected,
     Completed: colors.completed,
     Active:    colors.verified,
+    Retired:   colors.completed,
     Sold:      colors.completed,
     Delisted:  colors.suspended,
   };
   return map[status] ?? colors.pending;
 };
+
+/**
+ * Non-colour status cues (WCAG 1.4.1 — colour is never the only visual cue).
+ * Each credit status gets a distinct glyph plus a text label so the state is
+ * still distinguishable in greyscale / colour-blind simulation.
+ */
+export const statusIcon: Record<string, string> = {
+  Active:    "●",
+  Retired:   "✔",
+  Suspended: "⏸",
+  Pending:   "◔",
+  Verified:  "✔",
+  Rejected:  "✕",
+  Completed: "✔",
+  Sold:      "✔",
+  Delisted:  "⏸",
+};
+
+export const statusLabel = (status: string): string => {
+  const map: Record<string, string> = {
+    active:    "Active",
+    retired:   "Retired",
+    suspended: "Suspended",
+    pending:   "Pending",
+    verified:  "Verified",
+    rejected:  "Rejected",
+    completed: "Completed",
+    sold:      "Sold",
+    delisted:  "Delisted",
+  };
+  return map[status.toLowerCase()] ?? status;
+};
+
+/** Returns the glyph for a status, falling back to a neutral dot. */
+export const statusGlyph = (status: string): string =>
+  statusIcon[statusLabel(status)] ?? "●";

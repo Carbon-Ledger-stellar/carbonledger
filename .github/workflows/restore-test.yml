@@ -1,0 +1,88 @@
+name: Backup Restore Test
+
+# Automated restore test for the DR testing schedule (docs/DR_TESTING_SCHEDULE.md).
+# Builds a database from the current Prisma schema, backs it up with
+# scripts/backup-db.sh, restores it with scripts/test-restore-monthly.sh and
+# scripts/restore-db.sh, and fails if the restored schema or row counts differ.
+
+on:
+  schedule:
+    # 1st of each month, 04:00 UTC (after the 03:00 UTC production restore test)
+    - cron: '0 4 1 * *'
+  pull_request:
+    paths:
+      - 'backend/prisma/schema.prisma'
+      - 'backend/prisma/migrations/**'
+      - 'scripts/backup-db.sh'
+      - 'scripts/restore-db.sh'
+      - 'scripts/test-restore-monthly.sh'
+      - 'scripts/ci-restore-test.sh'
+      - '.github/workflows/restore-test.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: restore-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  restore-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
+
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16 bc
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+
+      - name: Create application role
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -c "CREATE ROLE carbonledger LOGIN PASSWORD 'carbonledger' CREATEDB;"
+
+      - name: Run backup → restore test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          RESTORE_DB_OWNER: carbonledger
+          REPORT_FILE: ${{ github.workspace }}/restore-test-report.json
+        run: scripts/ci-restore-test.sh
+
+      - name: Upload restore report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: restore-test-report
+          path: restore-test-report.json
+          if-no-files-found: ignore
+          retention-days: 90

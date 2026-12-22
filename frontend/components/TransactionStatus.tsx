@@ -2,6 +2,7 @@
 
 import { colors } from "../styles/design-system";
 import { getCarbonErrorMessage } from "../lib/carbon-errors";
+import StatusIcon, { type StatusIconStatus } from "./StatusIcon";
 
 export type TxStatus =
   | "building"
@@ -25,17 +26,17 @@ interface Props {
 const STELLAR_EXPERT_NETWORK =
   process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet";
 
-const config: Record<TxStatus, { icon: string; label: string; bg: string; text: string; border: string; spin?: boolean }> = {
-  building:   { icon: "🏗️", label: "Building transaction…",  bg: "#f8fafc", text: "#475569", border: "#cbd5e1", spin: true },
-  signing:    { icon: "✍️", label: "Waiting for signature…", bg: "#fff7ed", text: "#c2410c", border: "#fdba74", spin: true },
-  submitting: { icon: "📡", label: "Submitting to network…", bg: "#f0f9ff", text: "#0369a1", border: "#7dd3fc", spin: true },
-  polling:    { icon: "⏳", label: "Confirming on-chain…",   bg: "#f5f3ff", text: "#6d28d9", border: "#c4b5fd", spin: true },
-  confirmed:  { icon: "✅", label: "Transaction confirmed",  bg: colors.verified.bg, text: colors.verified.text, border: colors.verified.border },
-  failed:     { icon: "❌", label: "Transaction failed",     bg: "#fef2f2", text: "#b91c1c", border: "#fecaca" },
-  timed_out:  { icon: "⏰", label: "Still confirming",       bg: "#fffbeb", text: "#b45309", border: "#fcd34d" },
+const config: Record<TxStatus, { icon: StatusIconStatus; label: string; bg: string; text: string; border: string; spin?: boolean }> = {
+  building:   { icon: "info",    label: "Building transaction…",  bg: "#f8fafc", text: "#475569", border: "#cbd5e1", spin: true },
+  signing:    { icon: "info",    label: "Waiting for signature…", bg: "#fff7ed", text: "#c2410c", border: "#fdba74", spin: true },
+  submitting: { icon: "info",    label: "Submitting to network…", bg: "#f0f9ff", text: "#0369a1", border: "#7dd3fc", spin: true },
+  polling:    { icon: "info",    label: "Confirming on-chain…",   bg: "#f5f3ff", text: "#6d28d9", border: "#c4b5fd", spin: true },
+  confirmed:  { icon: "success", label: "Transaction confirmed",  bg: colors.verified.bg, text: colors.verified.text, border: colors.verified.border },
+  failed:     { icon: "error",   label: "Transaction failed",     bg: "#fef2f2", text: "#b91c1c", border: "#fecaca" },
+  timed_out:  { icon: "warning", label: "Still confirming",       bg: "#fffbeb", text: "#b45309", border: "#fcd34d" },
   // Backward compatibility
-  pending:    { icon: "⏳", label: "Preparing transaction…", bg: "#eff6ff", text: "#1d4ed8", border: "#93c5fd", spin: true },
-  submitted:  { icon: "📡", label: "Transaction submitted",  bg: colors.pending.bg, text: colors.pending.text, border: colors.pending.border, spin: true },
+  pending:    { icon: "info",    label: "Preparing transaction…", bg: "#eff6ff", text: "#1d4ed8", border: "#93c5fd", spin: true },
+  submitted:  { icon: "info",    label: "Transaction submitted",  bg: colors.pending.bg, text: colors.pending.text, border: colors.pending.border, spin: true },
 };
 
 export default function TransactionStatus({ status, txHash, message, pollProgress, onRetry }: Props) {
@@ -78,13 +79,12 @@ export default function TransactionStatus({ status, txHash, message, pollProgres
       
       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
         <span
-          style={{ fontSize: "1.25rem" }}
           className={cfg.spin ? "tx-spinner" : ""}
           role={cfg.spin ? "status" : undefined}
           aria-label={cfg.spin ? "Loading..." : undefined}
           aria-hidden={cfg.spin ? undefined : "true"}
         >
-          {cfg.spin ? "🔄" : cfg.icon}
+          <StatusIcon status={cfg.icon} size={22} style={{ color: cfg.text }} />
         </span>
         <div
           role={status === "failed" ? "alert" : "status"}

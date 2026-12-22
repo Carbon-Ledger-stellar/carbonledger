@@ -25,20 +25,23 @@ on:
         description: "CI workflow run ID to annotate"
         required: true
 
-permissions:
-  contents: read
-  pull-requests: write
-  checks: write
-  actions: read
+# Least-privilege GITHUB_TOKEN (#1789): read-only by default; jobs that
+# need write access request only the scopes they use.
+permissions: read-all
 
 jobs:
   # ── Download artifacts from the triggering CI run ──────────────────────────
   annotate:
     name: Annotate Test Results
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: write
+      pull-requests: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # ── Determine the run ID we are annotating ─────────────────────────────
       - name: Set run ID
@@ -52,7 +55,7 @@ jobs:
 
       # ── Download all test artifacts from the CI run ────────────────────────
       - name: Download all CI artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           run-id: ${{ steps.run_id.outputs.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -103,7 +106,7 @@ jobs:
 
       # ── Annotate Jest (backend) failures via JUnit XML ─────────────────────
       - name: Annotate backend test failures
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always()
         with:
           name: "Backend Tests"
@@ -116,7 +119,7 @@ jobs:
 
       # ── Annotate Playwright E2E failures via JUnit XML ─────────────────────
       - name: Annotate E2E test failures
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
         if: always()
         with:
           name: "E2E Tests (Playwright)"
@@ -129,7 +132,7 @@ jobs:
 
       # ── Upload E2E screenshots as a consolidated artifact ──────────────────
       - name: Re-upload E2E failure screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: e2e-failure-screenshots-${{ github.run_id }}

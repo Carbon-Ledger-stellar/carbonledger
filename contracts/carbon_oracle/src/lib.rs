@@ -55,6 +55,10 @@ pub enum CarbonError {
     TimelockNotExpired = 26,
     /// No pending price proposal exists for the given (methodology, vintage_year).
     NoPendingProposal = 27,
+    /// Pause window is outside the allowed (now, now + 72h] range.
+    InvalidPauseWindow = 28,
+    /// Contract is paused (emergency halt).
+    EmergencyPaused = 29,
 }
 
 // -- Constants ----------------------------------------------------------------
@@ -104,6 +108,10 @@ pub enum DataKey {
     RegistryAddress,
     /// Configurable benchmark price staleness window in seconds. Default: 24h (86_400 s).
     PriceStalenessSeconds,
+    /// Emergency pause flag.
+    PauseEnabled,
+    /// Unix timestamp when a time-bounded pause auto-expires.
+    PauseUntil,
 }
 
 // -- Types --------------------------------------------------------------------
@@ -167,6 +175,24 @@ pub struct PendingPriceProposal {
     pub proposed_at: u64,
 }
 
+/// Emitted when the oracle contract is paused.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PausedEvent {
+    pub admin: Address,
+    pub paused_at: u64,
+    pub reason: Option<String>,
+}
+
+/// Emitted when the oracle contract is unpaused.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnpausedEvent {
+    pub admin: Address,
+    pub unpaused_at: u64,
+    pub reason: Option<String>,
+}
+
 // -- Contract -----------------------------------------------------------------
 
 #[contract]
@@ -205,6 +231,134 @@ impl CarbonOracleContract {
         env.storage()
             .persistent()
             .set(&DataKey::LivenessSlaSeconds, &MONITORING_FRESHNESS_SECS);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseEnabled, &false);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &0_u64);
+        Ok(())
+    }
+
+    /// Activate a time-bounded emergency pause (admin only, max 72 hours).
+    pub fn pause_operations(
+        env: Env,
+        admin: Address,
+        until_timestamp: u64,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        let now = env.ledger().timestamp();
+        if until_timestamp <= now || until_timestamp > now.saturating_add(72 * 60 * 60) {
+            return Err(CarbonError::InvalidPauseWindow);
+        }
+        env.storage().persistent().set(&DataKey::PauseEnabled, &true);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &until_timestamp);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("paused")),
+            PausedEvent {
+                admin,
+                paused_at: now,
+                reason: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// Lift the emergency pause immediately (admin only, idempotent).
+    pub fn unpause_operations(env: Env, admin: Address) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        env.storage().persistent().set(&DataKey::PauseEnabled, &false);
+        env.storage().persistent().set(&DataKey::PauseUntil, &0_u64);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("unpaused")),
+            UnpausedEvent {
+                admin,
+                unpaused_at: env.ledger().timestamp(),
+                reason: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// Indefinite emergency pause (admin only, idempotent).
+    pub fn pause(env: Env, admin: Address) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        env.storage().persistent().set(&DataKey::PauseEnabled, &true);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &u64::MAX);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("paused")),
+            PausedEvent {
+                admin,
+                paused_at: env.ledger().timestamp(),
+                reason: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// Lift both timed and indefinite pauses (admin only, idempotent).
+    pub fn unpause(env: Env, admin: Address) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        env.storage().persistent().set(&DataKey::PauseEnabled, &false);
+        env.storage().persistent().set(&DataKey::PauseUntil, &0_u64);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("unpaused")),
+            UnpausedEvent {
+                admin,
+                unpaused_at: env.ledger().timestamp(),
+                reason: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// Returns the effective pause state (timed or indefinite).
+    pub fn get_pause_state(env: Env) -> bool {
+        let paused: bool = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseEnabled)
+            .unwrap_or(false);
+        let until: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseUntil)
+            .unwrap_or(0);
+        paused && (until == u64::MAX || until > env.ledger().timestamp())
+    }
+
+    /// Returns `true` if the contract is currently paused.
+    pub fn is_paused(env: Env) -> bool {
+        Self::get_pause_state(env)
+    }
+
+    fn require_not_paused(env: &Env) -> Result<(), CarbonError> {
+        let paused: bool = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseEnabled)
+            .unwrap_or(false);
+        let until: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseUntil)
+            .unwrap_or(0);
+        let now = env.ledger().timestamp();
+        if paused && (until == u64::MAX || until > now) {
+            return Err(CarbonError::EmergencyPaused);
+        }
+        if paused && until <= now {
+            env.storage().persistent().set(&DataKey::PauseEnabled, &false);
+            env.storage().persistent().set(&DataKey::PauseUntil, &0_u64);
+        }
         Ok(())
     }
 
@@ -220,6 +374,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let current_version: u32 = env
             .storage()
@@ -272,6 +427,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         env.storage()
             .persistent()
@@ -303,6 +459,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let payload = (
             project_id.clone(),
@@ -380,6 +537,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let payload = (methodology.clone(), vintage_year, price_usdc).to_xdr(&env);
         Self::verify_oracle_signature(&env, &payload, &signature, nonce)?;
@@ -433,6 +591,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let pending_key = DataKey::PendingPrice(methodology.clone(), vintage_year);
         let proposal: PendingPriceProposal = env
@@ -491,6 +650,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let key = DataKey::PendingPrice(methodology.clone(), vintage_year);
         if !env.storage().persistent().has(&key) {
@@ -529,6 +689,7 @@ impl CarbonOracleContract {
     ) -> Result<u64, CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let payload = (methodology.clone(), vintage_year, price_usdc).to_xdr(&env);
         Self::verify_oracle_signature(&env, &payload, &signature, nonce)?;
@@ -583,6 +744,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let pending_key = DataKey::PendingPrice(methodology.clone(), vintage_year);
         let proposal: ProposedPriceUpdate = env
@@ -641,6 +803,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let pending_key = DataKey::PendingPrice(methodology.clone(), vintage_year);
         if !env.storage().persistent().has(&pending_key) {
@@ -719,6 +882,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let payload = (methodology.clone(), vintage_year, price_usdc).to_xdr(&env);
         Self::verify_oracle_signature(&env, &payload, &signature, nonce)?;
@@ -764,6 +928,7 @@ impl CarbonOracleContract {
     ) -> Result<(), CarbonError> {
         oracle_signer.require_auth();
         Self::require_oracle(&env, &oracle_signer)?;
+        Self::require_not_paused(&env)?;
 
         let payload = (project_id.clone(), reason.clone()).to_xdr(&env);
 
@@ -811,6 +976,7 @@ impl CarbonOracleContract {
     pub fn set_liveness_sla(env: Env, admin: Address, seconds: u64) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
         env.storage().persistent().set(&DataKey::LivenessSlaSeconds, &seconds);
 
         env.events().publish(
@@ -822,6 +988,7 @@ impl CarbonOracleContract {
 
     /// Permissionless liveness check.
     pub fn check_liveness(env: Env, project_id: String) -> Result<(), CarbonError> {
+        Self::require_not_paused(&env)?;
         let sla: u64 = env
             .storage()
             .persistent()
@@ -886,6 +1053,7 @@ impl CarbonOracleContract {
     pub fn set_price_staleness_window(env: Env, admin: Address, seconds: u64) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
         env.storage().persistent().set(&DataKey::PriceStalenessSeconds, &seconds);
 
         env.events().publish(

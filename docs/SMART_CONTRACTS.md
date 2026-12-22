@@ -2,6 +2,8 @@
 
 This guide covers building, testing, and deploying the CarbonLedger Soroban contracts. The examples use the `carbon_credit` contract and Stellar Testnet.
 
+> **Terminology:** [batch](GLOSSARY.md#batch-credit-batch), [vintage](GLOSSARY.md#vintage-vintage-year), [serial number](GLOSSARY.md#serial-number), [retirement](GLOSSARY.md#retirement), [beneficiary](GLOSSARY.md#retirement-beneficiary), [suspension](GLOSSARY.md#suspension), [pause](GLOSSARY.md#pause). See the [Glossary](GLOSSARY.md) for all terms.
+
 ## Prerequisites
 
 Install the following before working in this repository:

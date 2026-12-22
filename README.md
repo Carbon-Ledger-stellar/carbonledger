@@ -66,13 +66,28 @@ The major (S2) findings from the buy-flow usability test (#1544) have been filed
 - 📋 **[Quick Reference](docs/QUICK_REFERENCE.md)** - One-page command reference
 - 🔑 **[Configuration Guide](docs/configuration.md)** - Every environment variable explained
 - ♻️ **[Credit Lifecycle](docs/carbon-credit-lifecycle.md)** - Actors, contracts, data, and error conditions for each stage
-- 📖 **[Glossary](docs/glossary.md)** - Carbon market terms explained (vintage, retirement, additionality, and more)
+- 📖 **[Glossary](docs/GLOSSARY.md)** - Carbon market terms explained (vintage, retirement, additionality, and more)
 
 **Run this to verify your setup:**
 ```bash
 ./scripts/verify-setup.sh  # Linux/macOS
 .\scripts\verify-setup.ps1  # Windows
 ```
+
+**Every quickstart command in this README is defined in a `package.json`.**
+The repository root has no `dev:all` script — development and test commands are
+split per package (`backend/`, `frontend/`, `contracts/`) and exposed as
+root-level npm scripts:
+
+```bash
+npm run dev:backend       # NestJS watch mode on http://localhost:3001
+npm run dev:frontend      # Next.js dev server on http://localhost:3000
+npm run test:contracts    # Rust contract tests via scripts/test-all.sh
+npm run test:backend      # backend Jest suite
+npm run test:frontend     # frontend Jest suite
+```
+
+Run `npm run` from the repository root at any time to list the current scripts.
 
 ---
 
@@ -126,6 +141,8 @@ PROJECT DEVELOPER          CARBONLEDGER               CORPORATION
        │                        │──► Certificate issued ────►│
        │                        │    (permanent on-chain)   │
 ```
+
+> **Terminology:** [verification](docs/GLOSSARY.md#verification), [issuance](docs/GLOSSARY.md#issuance), [serial number](docs/GLOSSARY.md#serial-number), [vintage](docs/GLOSSARY.md#vintage-vintage-year), [retirement](docs/GLOSSARY.md#retirement), [beneficiary](docs/GLOSSARY.md#retirement-beneficiary), [certificate](docs/GLOSSARY.md#retirement-certificate), [additionality](docs/GLOSSARY.md#additionality). See the [Glossary](docs/GLOSSARY.md) for all terms.
 
 ---
 
@@ -468,32 +485,53 @@ cd ..
 
 ### 12. Run Tests (10 minutes)
 
-```bash
-# Run all tests to verify your setup
-./scripts/test-all.sh
+The Rust contract test suites and the Node test suites are separate commands.
+Run each of them from the repository root:
 
-# Expected output:
-#   ✓ Carbon Registry Tests passed
-#   ✓ Carbon Credit Tests passed
-#   ✓ Carbon Marketplace Tests passed
-#   ✓ Carbon Oracle Tests passed
-#   ✓ Backend Unit Tests passed
-#   ✓ Frontend Unit Tests passed
-#   All tests passed! ✓
+```bash
+# Rust contract tests (unit, lifecycle integration, upgrade path, adversarial)
+npm run test:contracts
+
+# Backend unit tests (Jest, runs with --coverage --ci)
+npm run test:backend
+
+# Frontend unit tests (Jest)
+npm run test:frontend
+```
+
+Each command above is a root-level npm script that forwards to the right
+package, so you do not need to `cd` into `backend/`, `frontend/`, or
+`contracts/` first. The equivalent per-directory commands are:
+
+```bash
+./scripts/test-all.sh          # same as npm run test:contracts
+cd backend && npm test         # same as npm run test:backend
+cd frontend && npm test         # same as npm run test:frontend
+```
+
+Expected output for `npm run test:contracts`:
+
+```
+🧪 Running all tests...
+📦 Running unit tests...
+🔗 Running integration tests...
+⬆ Running upgrade path tests...
+🔴 Running adversarial red-team tests...
+✅ All tests passed!
 ```
 
 ### 13. Start Development Servers (Optional)
 
-```bash
-# Terminal 1: Backend
-cd backend
-npm run start:dev
-# → http://localhost:3001
+There is no single `npm run dev:all` script. The backend and frontend are
+separate npm packages with their own dev servers, so start one command per
+service (each in its own terminal):
 
-# Terminal 2: Frontend
-cd frontend
-npm run dev
-# → http://localhost:3000
+```bash
+# Terminal 1: Backend (NestJS watch mode) → http://localhost:3001
+npm run dev:backend
+
+# Terminal 2: Frontend (Next.js dev server) → http://localhost:3000
+npm run dev:frontend
 
 # Terminal 3: Oracle services (if not already started)
 cd oracle
@@ -501,6 +539,14 @@ python3 verification_listener.py &
 python3 price_oracle.py &
 python3 satellite_monitor.py &
 ```
+
+`npm run dev:backend` and `npm run dev:frontend` are root-level scripts
+defined in `package.json`; they are equivalent to running
+`npm run start:dev` inside `backend/` and `npm run dev` inside `frontend/`.
+
+Expected terminal output for the dev servers:
+
+![Quickstart terminal output](docs/screenshots/quickstart-terminal-output.png)
 
 ### ✅ Success Criteria
 
@@ -525,7 +571,7 @@ If you prefer Docker (still requires Rust toolchain for contract development):
 cp .env.example .env
 
 # Start all services (PostgreSQL, Redis, Backend, Frontend, Oracle)
-docker-compose up --build
+docker compose up --build
 
 # Services will be available at:
 # - Frontend: http://localhost:3000
@@ -614,7 +660,7 @@ Install [Freighter wallet](https://freighter.app) and switch to **Testnet**.
 The complete development stack can be started with a single command:
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 This starts all services:
@@ -687,11 +733,17 @@ docker-compose down -v
 ### Run All Tests
 
 ```bash
-# Automated test runner
-./scripts/test-all.sh
+# Rust contract tests (unit, lifecycle integration, upgrade path, adversarial)
+npm run test:contracts
+
+# Backend tests
+npm run test:backend
+
+# Frontend tests
+npm run test:frontend
 
 # Or manually:
-cd contracts && cargo test          # 30 Rust tests
+cd contracts && cargo test          # Rust contract tests
 cd backend && npm test              # Backend tests
 cd frontend && npm test             # Frontend tests
 ```
@@ -708,13 +760,13 @@ cargo test -- --nocapture           # With output
 # Backend (NestJS)
 cd backend
 npm test                            # All tests
-npm test -- --watch                 # Watch mode
+npm run test:watch                  # Watch mode
 npm test projects.service.spec.ts   # Specific file
 
 # Frontend (Next.js)
 cd frontend
 npm test                            # All tests
-npm test -- --coverage              # With coverage
+npm run test:coverage               # With coverage
 ```
 
 ### Test Coverage (30 tests across 4 contracts)
@@ -822,8 +874,10 @@ We welcome contributions! Here's how to get started:
 
 - 📖 [Quick Start Guide](docs/QUICK_START.md) - Setup in under 30 minutes
 - 📝 [Contributing Guide](CONTRIBUTING.md) - Detailed setup and workflow
+- 🐛 [Reporting Issues and Triage](CONTRIBUTING.md#reporting-issues-and-triage) - Issue templates, labels, and how issues are prioritised
+- 🗂️ [Proposed-Work Backlog](docs/ISSUE_BACKLOG.md) - Pre-scoped work items not yet filed as issues
 - 🔧 [Troubleshooting](docs/TROUBLESHOOTING.md) - Common issues and fixes
-- 🏷️ [Good First Issues](https://github.com/YOUR_USERNAME/carbonledger/labels/good%20first%20issue)
+- 🏷️ [Good First Issues](https://github.com/Carbon-Ledger-stellar/carbonledger/labels/good%20first%20issue)
 
 ### Development Workflow
 

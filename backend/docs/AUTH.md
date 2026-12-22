@@ -2,6 +2,8 @@
 
 CarbonLedger uses a **Stellar keypair challenge-response** flow for login (no passwords), short-lived JWT access tokens, and **opaque refresh tokens with family-based rotation** to prevent token theft.
 
+> Third-party integrators reading public data server-to-server use API keys (`X-Api-Key`) instead. See [API Key Authentication](../../docs/API_KEY_AUTHENTICATION.md).
+
 ---
 
 ## Table of Contents

@@ -1,0 +1,47 @@
+# cargo-audit configuration for the Soroban contracts workspace (#1841).
+#
+# Every advisory listed here is pulled in transitively by soroban-sdk /
+# soroban-env-host and has no semver-compatible fix: clearing it needs an
+# upstream Soroban SDK release. Each ignore says why it cannot affect the
+# deployed contracts. Review this list whenever soroban-sdk is upgraded, and
+# delete entries as soon as `cargo audit` stops reporting them.
+#
+# Verify scope with:
+#   cargo tree -i <crate> -e normal --target wasm32-unknown-unknown
+# An empty result means the crate is NOT compiled into the contract wasm.
+
+[advisories]
+ignore = [
+    # ── Native test host only (not compiled into contract wasm) ────────────
+    # crypto-bigint 0.5.5 <- elliptic-curve <- k256/p256 <- soroban-env-host.
+    # The fix (>=0.7.6) is semver-incompatible with elliptic-curve 0.13. On
+    # chain, signature verification runs in the Stellar validator's host,
+    # not in our wasm.
+    "RUSTSEC-2026-0387",
+    # curve25519-dalek 4.1.3 <- ed25519-dalek 2.x <- soroban-env-host 21.
+    # The bug only affects the AVX-512 backend on native builds (test host).
+    # The 5.x copy used elsewhere in the workspace was updated to the patched
+    # 5.1.0.
+    "RUSTSEC-2026-0620",
+    # Unmaintained crates (no fixed release exists), all from the native host:
+    "RUSTSEC-2024-0388", # derivative <- ark-ec/ark-ff/ark-poly <- soroban-env-host 25
+    "RUSTSEC-2024-0436", # paste      <- ark-ff, wasmi_core     <- soroban-env-host
+    "RUSTSEC-2026-0543", # chrono     <- serde_with (optional stellar-xdr feature; lockfile only, not built)
+
+    # ── heapless 0.8.0 <- stellar-strkey 0.0.16 <- soroban-sdk 25 ──────────
+    # The patched heapless 0.9.4 is semver-incompatible, so stellar-strkey
+    # has to move first. stellar-strkey only uses heapless::{String, Vec}.
+    # These advisories cover Spsc, SortedLinkedList, Deque, IndexMap, the
+    # treiber stack, FindMutView, and unwinding through a panicking Drop. Our
+    # contracts are built with panic = "abort", so no unwinding can happen.
+    "RUSTSEC-2026-0574",
+    "RUSTSEC-2026-0575",
+    "RUSTSEC-2026-0576",
+    "RUSTSEC-2026-0577",
+    "RUSTSEC-2026-0578",
+    "RUSTSEC-2026-0579",
+    "RUSTSEC-2026-0580",
+    "RUSTSEC-2026-0581",
+    "RUSTSEC-2026-0582",
+]
+informational_warnings = ["unmaintained", "unsound", "yanked"]

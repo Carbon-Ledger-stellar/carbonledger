@@ -2,10 +2,12 @@
 
 import { colors, typography, spacing, borderRadius, shadows, statusBadge } from '../../../styles/design-system';
 import { VerifierActivity } from '../../../lib/admin-api';
+import { TableDensity, rowHeightFor } from '../../../lib/table-density';
 
 interface Props {
   verifiers: VerifierActivity[];
   loading:   boolean;
+  density?:  TableDensity;
 }
 
 function truncate(addr: string): string {
@@ -39,7 +41,9 @@ const TH_STYLE: React.CSSProperties = {
   whiteSpace:   'nowrap',
 };
 
-export function VerifiersTable({ verifiers, loading }: Props) {
+export function VerifiersTable({ verifiers, loading, density = 'comfortable' }: Props) {
+  const rowHeight = rowHeightFor(density);
+
   return (
     <section>
       {/* Header */}
@@ -83,9 +87,9 @@ export function VerifiersTable({ verifiers, loading }: Props) {
             <tbody>
               {loading
                 ? Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i} style={{ borderBottom: `1px solid ${colors.neutral[100]}` }}>
+                    <tr key={i} style={{ borderBottom: `1px solid ${colors.neutral[100]}`, height: `${rowHeight}px` }}>
                       {[140, 120, 60, 50, 90, 80, 70].map((w, j) => (
-                        <td key={j} style={{ padding: `${spacing[4]} ${spacing[4]}` }}>
+                        <td key={j} style={{ padding: `${spacing[4]} ${spacing[4]}`, height: `${rowHeight}px` }}>
                           <div style={{
                             height:      '16px',
                             width:       `${w}px`,
@@ -108,12 +112,13 @@ export function VerifiersTable({ verifiers, loading }: Props) {
                         style={{
                           borderBottom: i < verifiers.length - 1 ? `1px solid ${colors.neutral[100]}` : 'none',
                           transition:   'background 0.1s',
+                          height:       `${rowHeight}px`,
                         }}
                         onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = colors.neutral[50]; }}
                         onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                       >
                         {/* Name */}
-                        <td style={{ padding: `${spacing[4]} ${spacing[4]}` }}>
+                        <td style={{ padding: `${spacing[4]} ${spacing[4]}`, height: `${rowHeight}px` }}>
                           <span style={{
                             fontFamily: typography.fontFamily.sans,
                             fontSize:   typography.fontSize.sm,

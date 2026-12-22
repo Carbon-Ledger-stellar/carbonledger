@@ -9,6 +9,7 @@ export const SETTINGS_SECTIONS = [
   { href: "/account/settings/security", label: "Security" },
   { href: "/account/settings/notifications", label: "Notifications" },
   { href: "/account/settings/api-keys", label: "API keys" },
+  { href: "/account/settings/display", label: "Display" },
 ] as const;
 
 export default function SettingsNav() {

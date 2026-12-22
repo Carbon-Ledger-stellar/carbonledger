@@ -78,7 +78,20 @@ export default async function RootLayout({
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var r=(t==='light'||t==='dark')?t:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme', r);}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('theme');var r=(t==='light'||t==='dark')?t:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme', r);document.documentElement.style.colorScheme=r;}catch(e){}})();`,
+          }}
+        />
+
+        {/*
+          Critical above-the-fold CSS inlined in <head> so the first paint
+          already has the correct layout/theme and no unstyled flash occurs
+          on slow (3G) connections (#1774). Kept intentionally small and
+          in sync with globals.css tokens.
+        */}
+        <style
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{
+            __html: `:root{--bg:#ffffff;--fg:#111827;--muted:#6b7280;--surface:#f9fafb;--border:#e5e7eb;--accent:#059669;--accent-fg:#ffffff}html[data-theme="dark"]{--bg:#0b1220;--fg:#f9fafb;--muted:#9ca3af;--surface:#111827;--border:#1f2937;--accent:#10b981;--accent-fg:#052e16}*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}html{background:var(--bg);color-scheme:light}html[data-theme="dark"]{color-scheme:dark}body{background:var(--bg);color:var(--fg);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}.skip-link{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}.skip-link:focus{position:static;width:auto;height:auto;padding:.5rem 1rem;background:var(--accent);color:var(--accent-fg)}header,nav{min-height:56px}main{min-height:60vh}`,
           }}
         />
       </head>

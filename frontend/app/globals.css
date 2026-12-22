@@ -3,6 +3,51 @@
 @import 'leaflet/dist/leaflet.css';
 @import '../styles/theme.css';
 
+/* ── Critical above-the-fold styles (issue #1774) ──────────────────────────
+   These rules are inlined in <head> by the server so the initial paint
+   already has the correct theme, typography and layout shell. This prevents
+   the flash of unstyled content (FOUC) and layout shift that occurred while
+   client-side CSS-in-JS styles were still hydrating. Keep this block small
+   and dependency-free (no @import, no external fonts). */
+
+:root {
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #6b7280;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --color-surface: #ffffff;
+  --color-neutral-50: #f9fafb;
+  --color-neutral-100: #f3f4f6;
+  --color-neutral-200: #e5e7eb;
+  --color-neutral-300: #d1d5db;
+  --color-primary-50: #eff6ff;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --text-primary: #f9fafb;
+  --text-secondary: #d1d5db;
+  --text-tertiary: #9ca3af;
+  --bg-primary: #0f172a;
+  --bg-secondary: #1e293b;
+  --color-surface: #1e293b;
+  --color-neutral-50: #1e293b;
+  --color-neutral-100: #334155;
+  --color-neutral-200: #475569;
+  --color-neutral-300: #64748b;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 /* Base mobile styles */
 * {
   box-sizing: border-box;
@@ -18,11 +63,34 @@ html, body {
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
   line-height: 1.6;
   color: var(--text-primary);
   background-color: var(--bg-primary);
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
+/* Reserve layout space for the app shell so content does not jump when
+   client-side styles hydrate. */
+#__next,
+main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/* End critical above-the-fold styles (issue #1774) */
 
 /* Shimmer animation for loading skeletons */
 @keyframes shimmer {
@@ -283,14 +351,22 @@ input[type="button"],
   color: var(--text-primary);
   padding: 8px;
   z-index: 100;
-  transition: top 0.3s;
 }
 
 .skip-link:focus {
   top: 0;
 }
 
-/* ── prefers-reduced-motion — disable non-essential animations globally ───── */
+/* ── prefers-reduced-motion (issue #1758) ───────────────────────────────────
+   Motion is opt-in: every animation/transition below is gated on
+   `prefers-reduced-motion: no-preference`. Users who prefer reduced motion get
+   a plain opacity fade (or no animation at all) instead of movement. */
+@media (prefers-reduced-motion: no-preference) {
+  .skip-link {
+    transition: top 0.3s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -304,6 +380,19 @@ input[type="button"],
      element stays visible without flashing. */
   .skip-link {
     transition: none;
+  }
+  /* Reduced-motion fallback: a short opacity fade instead of movement. */
+  .reduced-motion-fade {
+    animation: reduced-motion-fade 150ms ease both !important;
+  }
+}
+
+@keyframes reduced-motion-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -461,7 +550,8 @@ img.lazy {
 .pause-status-chip.is-paused { color: var(--color-suspended-text); background: var(--color-suspended-bg); border-color: var(--color-suspended-border); }
 .pause-status-chip > span, .pause-contract-state > span { width: 7px; height: 7px; border-radius: 99px; background: currentColor; }
 .pause-contract-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.pause-contract-card { padding: 18px; border: 1px solid var(--color-neutral-200); border-radius: 12px; background: var(--color-surface); transition: border-color .18s, box-shadow .18s, transform .18s; }
+.pause-contract-card { padding: 18px; border: 1px solid var(--color-neutral-200); border-radius: 12px; background: var(--color-surface); }
+@media (prefers-reduced-motion: no-preference) { .pause-contract-card { transition: border-color .18s, box-shadow .18s, transform .18s; } }
 .pause-contract-card:hover { border-color: var(--color-primary-300); box-shadow: 0 8px 20px rgb(15 23 42 / 7%); transform: translateY(-1px); }
 .pause-contract-card.is-paused { border-color: var(--color-suspended-border); background: color-mix(in srgb, var(--color-suspended-bg) 25%, var(--color-surface)); }
 .pause-contract-card__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -470,7 +560,8 @@ img.lazy {
 .pause-contract-state { padding: 5px 8px; color: var(--color-verified-text); background: var(--color-verified-bg); border: 1px solid var(--color-verified-border); border-radius: 999px; font-size: 10px; font-weight: 700; }
 .pause-contract-state.is-paused { color: var(--color-suspended-text); background: var(--color-suspended-bg); border-color: var(--color-suspended-border); }
 .pause-contract-card__meta { min-height: 29px; display: flex; align-items: center; color: var(--text-tertiary); font-size: 11px; margin: 16px 0 12px; }
-.pause-action-button, .pause-primary-button, .pause-secondary-button { min-height: 42px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+.pause-action-button, .pause-primary-button, .pause-secondary-button { min-height: 42px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) { .pause-action-button, .pause-primary-button, .pause-secondary-button { transition: background .15s, border-color .15s, transform .15s; } }
 .pause-action-button { width: 100%; display: inline-flex; justify-content: center; align-items: center; gap: 8px; padding: 9px 12px; }
 .pause-action-button:hover, .pause-primary-button:hover { transform: translateY(-1px); }
 .pause-action-button.is-pause, .pause-primary-button.is-danger { color: #fff; background: #be123c; }
@@ -715,5 +806,150 @@ img.lazy {
   h3 {
     break-after: avoid;
     page-break-after: avoid;
+  }
+}
+
+/* ── Responsive project image gallery (issue #1777) ──────────────────────── */
+.project-gallery {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+
+.project-gallery__track {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.project-gallery__slide {
+  flex: 0 0 100%;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-neutral-100, #f3f4f6);
+}
+
+.project-gallery__slide img,
+.project-gallery img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 70vh;
+  object-fit: cover;
+  object-position: center;
+}
+
+.project-gallery__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.project-gallery__nav {
+  min-height: 48px;
+  min-width: 48px;
+  border: 1px solid var(--color-neutral-300, #d1d5db);
+  border-radius: 999px;
+  background: var(--color-surface, #fff);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.project-gallery__nav:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.project-gallery__counter {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* 320px viewports */
+@media (max-width: 359px) {
+  .project-gallery,
+  .project-gallery__track {
+    gap: 4px;
+  }
+  .project-gallery__slide {
+    flex-basis: 100%;
+    border-radius: 6px;
+  }
+  .project-gallery__slide img,
+  .project-gallery img {
+    max-height: 50vh;
+  }
+}
+
+/* 375px viewports */
+@media (min-width: 360px) and (max-width: 479px) {
+  .project-gallery,
+  .project-gallery__track {
+    gap: 6px;
+  }
+  .project-gallery__slide img,
+  .project-gallery img {
+    max-height: 55vh;
+  }
+}
+
+/* 480px viewports */
+@media (min-width: 480px) and (max-width: 767px) {
+  .project-gallery,
+  .project-gallery__track {
+    gap: 8px;
+  }
+  .project-gallery__slide img,
+  .project-gallery img {
+    max-height: 60vh;
+  }
+}
+
+/* 768px and up */
+@media (min-width: 768px) {
+  .project-gallery,
+  .project-gallery__track {
+    gap: 12px;
+  }
+  .project-gallery__slide img,
+  .project-gallery img {
+    max-height: 70vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-gallery,
+  .project-gallery__track {
+    scroll-behavior: auto;
   }
 }

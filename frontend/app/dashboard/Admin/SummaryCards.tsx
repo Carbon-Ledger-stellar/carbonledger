@@ -2,78 +2,72 @@
 
 import { colors, typography, spacing, borderRadius, shadows } from '../../../styles/design-system';
 import { AdminStats } from '../../../lib/admin-api';
+import { formatKpiValue } from '../../../lib/carbon-utils';
 
 interface Props {
   stats:   AdminStats | null;
   loading: boolean;
 }
 
-function fmtTonnes(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000)     return `${(n / 1_000).toFixed(1)}K`;
-  return n.toLocaleString();
+function fmtUsdc(n: number): string {
+  return formatKpiValue(n, "currency").display;
 }
 
-function fmtUsdc(n: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style:    'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(n);
+function fmtTonnes(n: number): string {
+  return formatKpiValue(n, "tonnes").display;
 }
 
 interface CardDef {
-  label:   string;
-  key:     keyof AdminStats;
-  format:  (v: number) => string;
-  unit:    string;
-  iconBg:  string;
+  label:    string;
+  key:      keyof AdminStats;
+  cardType: "tonnes" | "count" | "currency";
+  unit:     string;
+  iconBg:   string;
   iconColor: string;
-  icon:    string;
+  icon:     string;
   helpText: string;
 }
 
 const CARDS: CardDef[] = [
   {
-    label:     'Total Projects',
-    key:       'totalProjects',
-    format:    n => n.toLocaleString(),
-    unit:      'projects',
-    iconBg:    colors.primary[100],
+    label:    'Total Projects',
+    key:      'totalProjects',
+    cardType: 'count',
+    unit:     'projects',
+    iconBg:   colors.primary[100],
     iconColor: colors.primary[700],
-    icon:      '◉',
-    helpText:  'Registered on-chain',
+    icon:     '◉',
+    helpText: 'Registered on-chain',
   },
   {
-    label:     'Tonnes Issued',
-    key:       'totalTonnesIssued',
-    format:    fmtTonnes,
-    unit:      'tCO₂e',
-    iconBg:    '#dbeafe',
+    label:    'Tonnes Issued',
+    key:      'totalTonnesIssued',
+    cardType: 'tonnes',
+    unit:     'tCO₂e',
+    iconBg:   '#dbeafe',
     iconColor: '#1d4ed8',
-    icon:      '▲',
-    helpText:  'Minted across all batches',
+    icon:     '▲',
+    helpText: 'Minted across all batches',
   },
   {
-    label:     'Tonnes Retired',
-    key:       'totalTonnesRetired',
-    format:    fmtTonnes,
-    unit:      'tCO₂e',
-    iconBg:    colors.primary[100],
+    label:    'Tonnes Retired',
+    key:      'totalTonnesRetired',
+    cardType: 'tonnes',
+    unit:     'tCO₂e',
+    iconBg:   colors.primary[100],
     iconColor: colors.primary[800],
-    icon:      '✦',
-    helpText:  'Permanently retired on-chain',
+    icon:     '✦',
+    helpText: 'Permanently retired on-chain',
   },
   {
-    label:     'Protocol Fees',
-    key:       'protocolFeesUsdc',
-    format:    fmtUsdc,
-    unit:      'USDC',
-    iconBg:    '#dbeafe',
+    label:    'Protocol Fees',
+    key:      'protocolFeesUsdc',
+    cardType: 'currency',
+    unit:     'USDC',
+    iconBg:   '#dbeafe',
     iconColor: '#2775CA',
-    icon:      '$',
-    helpText:  '1% collected on purchases',
+    icon:     '$',
+    helpText: '1% collected on purchases',
   },
 ];
 
@@ -84,8 +78,9 @@ export function SummaryCards({ stats, loading }: Props) {
       gridTemplateColumns: 'repeat(4, 1fr)',
       gap:                 spacing[6],
     }}>
-      {CARDS.map(({ label, key, format, unit, iconBg, iconColor, icon, helpText }) => {
+      {CARDS.map(({ label, key, cardType, unit, iconBg, iconColor, icon, helpText }) => {
         const value = stats?.[key] as number | undefined;
+        const fmt   = value !== undefined ? formatKpiValue(value, cardType) : null;
 
         return (
           <div
@@ -137,7 +132,7 @@ export function SummaryCards({ stats, loading }: Props) {
             </div>
 
             {/* Value */}
-            {loading || value === undefined ? (
+            {loading || value === undefined || fmt === null ? (
               <>
                 <div style={{
                   height:       '36px',
@@ -156,15 +151,20 @@ export function SummaryCards({ stats, loading }: Props) {
               </>
             ) : (
               <>
-                <div style={{
-                  fontFamily:  typography.fontFamily.sans,
-                  fontSize:    typography.fontSize['3xl'],
-                  fontWeight:  typography.fontWeight.bold,
-                  color:       colors.neutral[900],
-                  lineHeight:  1.1,
-                  marginBottom:spacing[1],
-                }}>
-                  {format(value)}
+                <div
+                  title={fmt.full}
+                  aria-label={`${label}: ${fmt.full}`}
+                  tabIndex={0}
+                  style={{
+                    fontFamily:  typography.fontFamily.sans,
+                    fontSize:    typography.fontSize['3xl'],
+                    fontWeight:  typography.fontWeight.bold,
+                    color:       colors.neutral[900],
+                    lineHeight:  1.1,
+                    marginBottom:spacing[1],
+                    cursor:      'default',
+                  }}>
+                  {fmt.display}
                 </div>
                 <div style={{
                   display:    'flex',

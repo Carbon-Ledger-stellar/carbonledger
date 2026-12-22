@@ -3,7 +3,7 @@
 **Severity:** Critical  
 **Contacts:** See [contacts.md](contacts.md) → Security  
 **Escalation:** See [escalation.md](escalation.md)  
-**Status:** This runbook documents the proposed pause mechanism. The pause feature is planned but not yet implemented — see [ISSUES.md](../ISSUES.md) for implementation scope.
+**Status:** This runbook documents the proposed pause mechanism. The pause feature is planned but not yet implemented — see [ISSUE_BACKLOG.md](../ISSUE_BACKLOG.md) for implementation scope.
 
 ---
 

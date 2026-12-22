@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MarketListing } from "../lib/api";
 import { formatStroops, formatTonnes, getCountryFlag } from "../lib/carbon-utils";
-import { statusBadge, colors } from "../styles/design-system";
+import { statusBadge, statusGlyph, colors } from "../styles/design-system";
 import { useTranslations } from "next-intl";
 import PriceChangeIndicator from "./PriceChangeIndicator";
 
@@ -29,6 +29,7 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow, priceChange
   const priceUSDC = formatStroops(listing.pricePerCredit);
   const projectLabel = listing.projectName || listing.projectId;
   const statusLabel = listing.status === "Active" ? t("statusActive") : listing.status;
+  const statusIcon = statusGlyph(listing.status);
 
   const hasActions = Boolean((onBuyNow || onAddToCart) && listing.status === "Active");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -203,6 +204,9 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow, priceChange
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <span style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.3rem",
             background: badge.bg,
             color: badge.text,
             border: `1px solid ${badge.border}`,
@@ -212,6 +216,7 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow, priceChange
             fontWeight: 600,
             whiteSpace: "nowrap",
           }}>
+            <span aria-hidden="true">{statusIcon}</span>
             {statusLabel}
           </span>
           {hasActions && (

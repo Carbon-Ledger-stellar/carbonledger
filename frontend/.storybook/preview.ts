@@ -65,12 +65,25 @@ function ThemeDecorator(Story: any, context: any) {
   const resolvedTheme = theme === 'system'
     ? (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : theme;
+  const greyscale = context.globals.greyscale === 'on';
 
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
   }, [resolvedTheme]);
 
-  return React.createElement(Story);
+  React.useEffect(() => {
+    document.documentElement.setAttribute('data-greyscale', greyscale ? 'true' : 'false');
+  }, [greyscale]);
+
+  const style = greyscale
+    ? { filter: 'grayscale(100%)', WebkitFilter: 'grayscale(100%)' }
+    : undefined;
+
+  return React.createElement(
+    'div',
+    { style, 'data-greyscale': greyscale ? 'true' : 'false' },
+    React.createElement(Story)
+  );
 }
 
 const preview: Preview = {
@@ -89,9 +102,22 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    greyscale: {
+      description: 'Render components in greyscale to verify shape-based status meaning',
+      toolbar: {
+        title: 'Greyscale',
+        icon: 'contrast',
+        items: [
+          { value: 'off', icon: 'circle', title: 'Colour' },
+          { value: 'on', icon: 'circlehollow', title: 'Greyscale' },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
   initialGlobals: {
     theme: 'light',
+    greyscale: 'off',
   },
   parameters: {
     actions: { argTypesRegex: '^on[A-Z].*' },

@@ -41,11 +41,19 @@ function BuyPageContent() {
   // #1745 — raw text while the amount input is focused; formatted on blur.
   const [amountInput, setAmountInput] = useState("1");
   const [amountFocused, setAmountFocused] = useState(false);
+  const [amountError, setAmountError] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [txStatus, setTxStatus] = useState(null as TxStatus | null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [retireAfter, setRetireAfter] = useState(false);
   const [purchaseError, setPurchaseError] = useState<{ message: string; nextStep: string } | null>(null);
+  // F3 — detailed success confirmation (issue #1599): project name, tonnes, total, tx hash
+  const [lastPurchase, setLastPurchase] = useState<{
+    projectName: string;
+    tonnesLabel: string;
+    totalLabel: string;
+    txHash: string;
+  } | null>(null);
 
   // Pause state — Issue #1254
   const { pauseState: pollingPauseState } = useMarketplacePauseState();
@@ -134,6 +142,7 @@ function BuyPageContent() {
   }
 
   function handlePreviewRequest() {
+    if (amountError) return;
     setShowPreview(true);
   }
 
@@ -335,7 +344,7 @@ function BuyPageContent() {
                       display: "flex",
                       alignItems: "center",
                       gap: "0.5rem",
-                      border: `1px solid ${colors.neutral[300]}`,
+                      border: `1px solid ${amountError ? "#dc2626" : colors.neutral[300]}`,
                       borderRadius: "0.5rem",
                       padding: "0 1rem",
                       minHeight: "48px",
@@ -345,27 +354,44 @@ function BuyPageContent() {
                     <input
                       id="buy-amount"
                       type="text"
-                      inputMode="decimal"
+                      inputMode="numeric"
+                      aria-invalid={amountError ? true : undefined}
+                      aria-describedby={amountError ? "buy-amount-error" : undefined}
                       value={amountFocused ? amountInput : formatAmountInput(amount)}
                       onFocus={() => {
                         setAmountFocused(true);
                         setAmountInput(String(amount));
                       }}
                       onChange={(e) => {
-                        setAmountInput(e.target.value);
-                        const v = parseAmountInput(e.target.value);
-                        if (Number.isFinite(v)) {
-                          setAmount(
-                            Math.max(
-                              0.01,
-                              Math.min(listing.amountAvailable, v),
-                            ),
-                          );
+                        const raw = e.target.value;
+                        setAmountInput(raw);
+                        const parsed = parseAmountInput(raw);
+                        if (
+                          raw.trim() === "" ||
+                          !Number.isInteger(parsed) ||
+                          parsed < 1
+                        ) {
+                          setAmountError("Quantity must be a whole number");
+                          return;
                         }
+                        setAmountError(null);
+                        setAmount(Math.min(listing.amountAvailable, parsed));
                       }}
-                      onBlur={() => {
+                      onBlur={(e) => {
+                        const parsed = parseAmountInput(e.target.value);
+                        const normalized = Number.isFinite(parsed)
+                          ? Math.max(
+                              1,
+                              Math.min(
+                                listing.amountAvailable,
+                                Math.trunc(parsed),
+                              ),
+                            )
+                          : 1;
                         setAmountFocused(false);
-                        setAmountInput(String(amount));
+                        setAmount(normalized);
+                        setAmountInput(String(normalized));
+                        setAmountError(null);
                       }}
                       style={{
                         flex: 1,
@@ -391,6 +417,20 @@ function BuyPageContent() {
                       tCO₂e
                     </span>
                   </div>
+                  {amountError && (
+                    <p
+                      id="buy-amount-error"
+                      role="alert"
+                      style={{
+                        margin: "0.5rem 0 0",
+                        fontSize: "0.8rem",
+                        color: "#dc2626",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {amountError}
+                    </p>
+                  )}
                   {/* #1596 — live total updates on every keystroke, units explicit */}
                   <div
                     style={{
@@ -665,10 +705,14 @@ function BuyPageContent() {
                   type="button"
                   onClick={handlePreviewRequest}
                   disabled={
-                    txStatus === "submitted" || txStatus === "pending"
+                    txStatus === "submitted" ||
+                    txStatus === "pending" ||
+                    amountError !== null
                   }
                   aria-disabled={
-                    txStatus === "submitted" || txStatus === "pending"
+                    txStatus === "submitted" ||
+                    txStatus === "pending" ||
+                    amountError !== null
                   }
                   style={{
                     background: colors.primary[600],

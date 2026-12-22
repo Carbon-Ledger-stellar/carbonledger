@@ -4,21 +4,57 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SorobanRpc } from '@stellar/stellar-sdk';
+import { Horizon, SorobanRpc } from '@stellar/stellar-sdk';
+import { DlqService } from '../queue/dlq.service';
+import { QUEUE_NAME, JobType } from '../queue/queue.constants';
 
 const DEFAULT_RPC_TIMEOUT_MS = 10_000;
 const DEFAULT_RPC_RETRY_AFTER_SECONDS = 5;
+const DEFAULT_SUBMIT_MAX_ATTEMPTS = 3;
+const DEFAULT_SUBMIT_BASE_DELAY_MS = 500;
+const DEFAULT_STATUS_POLL_ATTEMPTS = 5;
+const DEFAULT_STATUS_POLL_INTERVAL_MS = 1_000;
 
 @Injectable()
 export class BlockchainService {
   private readonly logger = new Logger(BlockchainService.name);
   private readonly server: SorobanRpc.Server;
+  private readonly horizonServer: Horizon.Server;
   private readonly rpcTimeoutMs: number;
   private readonly rpcRetryAfterSeconds: number;
+  private readonly submitMaxAttempts: number;
+  private readonly submitBaseDelayMs: number;
+  private readonly statusPollAttempts: number;
+  private readonly statusPollIntervalMs: number;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly dlqService: DlqService,
+  ) {
     const rpcUrl = this.configService.get<string>('SOROBAN_RPC_URL');
     this.server = new SorobanRpc.Server(rpcUrl, { allowHttp: true });
+
+    const horizonUrl =
+      this.configService.get<string>('STELLAR_HORIZON_URL') ||
+      'https://horizon-testnet.stellar.org';
+    this.horizonServer = new Horizon.Server(horizonUrl);
+
+    this.submitMaxAttempts = this.readPositiveInt(
+      'STELLAR_SUBMIT_MAX_ATTEMPTS',
+      DEFAULT_SUBMIT_MAX_ATTEMPTS,
+    );
+    this.submitBaseDelayMs = this.readPositiveInt(
+      'STELLAR_SUBMIT_BASE_DELAY_MS',
+      DEFAULT_SUBMIT_BASE_DELAY_MS,
+    );
+    this.statusPollAttempts = this.readPositiveInt(
+      'STELLAR_STATUS_POLL_ATTEMPTS',
+      DEFAULT_STATUS_POLL_ATTEMPTS,
+    );
+    this.statusPollIntervalMs = this.readPositiveInt(
+      'STELLAR_STATUS_POLL_INTERVAL_MS',
+      DEFAULT_STATUS_POLL_INTERVAL_MS,
+    );
 
     this.rpcTimeoutMs = this.readPositiveInt(
       'SOROBAN_RPC_TIMEOUT_MS',

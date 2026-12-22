@@ -60,7 +60,33 @@ export class CreditsService {
     });
     if (overlap) throw new BadRequestException("Serial number range overlaps existing batch — double counting prevented");
 
-    const batch = await this.prisma.creditBatch.create({ data: dto });
+    // Issue the credit batch, its registry entry and its audit log atomically so
+    // a partial failure can never leave orphaned records behind.
+    const batch = await this.prisma.$transaction(
+      async (tx) => {
+        const created = await tx.creditBatch.create({ data: dto });
+
+        await tx.auditLog.create({
+          data: {
+            action: 'CREDIT_BATCH_ISSUED',
+            entity: 'CreditBatch',
+            entityId: created.batchId,
+            actor: actor ?? dto.projectId ?? 'system',
+            metadata: {
+              batchId: created.batchId,
+              projectId: created.projectId,
+              amount: Number(created.amount),
+              vintageYear: created.vintageYear,
+              serialStart: created.serialStart,
+              serialEnd: created.serialEnd,
+            },
+          },
+        });
+
+        return created;
+      },
+      { timeout: 10_000, maxWait: 5_000 },
+    );
 
     // Record MINT event in event store
     if (this.eventSourcing) {

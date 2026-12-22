@@ -39,6 +39,7 @@ describe('RBAC Integration Tests (e2e)', () => {
   });
 
   describe('Verifier Endpoints Access Control', () => {
+    // @ac AC-RBAC-01
     it('should return 403 when corporation tries to access verifier endpoints', async () => {
       await request(app.getHttpServer())
         .get('/verifiers')
@@ -46,6 +47,7 @@ describe('RBAC Integration Tests (e2e)', () => {
         .expect(403);
     });
 
+    // @ac AC-RBAC-01, AC-RBAC-02
     it('should return 403 when corporation tries to review verifier application', async () => {
       await request(app.getHttpServer())
         .patch('/verifiers/test-id/review')
@@ -75,6 +77,7 @@ describe('RBAC Integration Tests (e2e)', () => {
         .expect(200);
     });
 
+    // @ac AC-RBAC-02
     it('should prevent verifier from reviewing applications (admin only)', async () => {
       await request(app.getHttpServer())
         .patch('/verifiers/test-id/review')
@@ -114,6 +117,7 @@ describe('RBAC Integration Tests (e2e)', () => {
         .expect(403);
     });
 
+    // @ac AC-RBAC-02
     it('should allow only admin to review verifier applications', async () => {
       await request(app.getHttpServer())
         .patch('/verifiers/test-id/review')
@@ -150,6 +154,7 @@ describe('RBAC Integration Tests (e2e)', () => {
         .expect(200); // Authenticated, full visibility for verifier
     });
 
+    // @ac AC-RBAC-01
     it('should prevent corporation from listing verifier applications', async () => {
       await request(app.getHttpServer())
         .get('/verifiers')
@@ -157,6 +162,7 @@ describe('RBAC Integration Tests (e2e)', () => {
         .expect(403);
     });
 
+    // @ac AC-RBAC-01
     it('should prevent corporation from viewing verifier details', async () => {
       await request(app.getHttpServer())
         .get('/verifiers/test-id')

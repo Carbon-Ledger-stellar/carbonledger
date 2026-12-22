@@ -1,0 +1,46 @@
+name: Actions Pinning Check
+
+# Supply-chain guard (#1789): every third-party action must be pinned to a full
+# 40-character commit SHA (with a `# vX.Y.Z` comment for Dependabot/Renovate).
+# Floating tags such as `@v4` or `@main` can be moved by whoever controls the
+# upstream repository, so they are rejected here.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '.github/actions/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/actions/**'
+
+permissions: read-all
+
+jobs:
+  check-pinned-actions:
+    name: check-pinned-actions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Fail on actions not pinned to a commit SHA
+        run: |
+          set -euo pipefail
+          # Match `uses: owner/repo[/path]@ref`, ignoring local (./) and docker:// refs.
+          unpinned=$(grep -rnE '^\s*(-\s*)?uses:\s*[^.[:space:]][^@[:space:]]*@' .github/workflows .github/actions 2>/dev/null \
+            | grep -vE 'uses:\s*docker://' \
+            | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+          if [ -n "$unpinned" ]; then
+            echo "::error::Found GitHub Actions not pinned to a full commit SHA:"
+            echo "$unpinned"
+            echo
+            echo "Pin each action to its commit SHA, e.g.:"
+            echo "  uses: actions/checkout@<40-char-sha> # v4.4.0"
+            exit 1
+          fi
+          echo "✅ All third-party actions are pinned to commit SHAs"

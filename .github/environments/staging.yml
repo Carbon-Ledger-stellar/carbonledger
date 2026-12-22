@@ -2,3 +2,20 @@ name: Staging
 description: Staging environment for testing
 url: https://staging.carbonledger.com
 production: false
+
+# Single source of truth for staging endpoints referenced by
+# docs/DEPLOYMENT_CHECKLIST.md and .github/ISSUE_TEMPLATE/release-checklist.md.
+# scripts/check_checklist_env_urls.py fails CI if those documents reference a
+# carbonledger host that is not listed here, or a decommissioned environment.
+api_url: https://staging-api.carbonledger.com
+grafana_url: https://grafana-staging.carbonledger.com
+storybook_url: https://storybook-staging.carbonledger.com
+
+# Deployed by .github/workflows/staging.yml on every push to `develop`
+# (GitHub environment `staging`, compose overlay docker-compose.staging.yml,
+# Stellar testnet). Access is via the STAGING_SSH_HOST / STAGING_SSH_USER
+# environment secrets; request access from DevOps.
+
+# Environments that no longer exist. Any reference to these in a checklist is
+# an error, because checklist items that depend on them would be skipped.
+decommissioned: [staging-v1]

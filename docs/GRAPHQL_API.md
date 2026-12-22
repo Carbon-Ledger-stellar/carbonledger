@@ -175,19 +175,50 @@ query GetPortfolio($holder: String!) {
 
 ## Pagination
 
-List and search queries return cursor-based pagination fields: `total`, `hasMore`, and `nextCursor`. Pass `limit` to control page size and `cursor` to fetch the next page. When `hasMore` is `false`, `nextCursor` is `null` and no further pages exist.
+Every list and search query in the GraphQL API is paginated with **opaque cursors**. You ask for a page of `limit` items, the response hands you a cursor that points just past the last item, and you send that cursor back to get the next page. You keep going until the server says there are no more pages.
+
+Cursors are opaque: never decode, build or change one. Pass back exactly what the server returned, with the same filters as the first request. A cursor is only meaningful for the query and filters that produced it.
+
+### Arguments and page fields
+
+| Query | Page-size / cursor arguments | Next-page cursor | More pages? | Total |
+|-------|------------------------------|------------------|-------------|-------|
+| `projects` | `limit: Int` (default 20), `cursor: String` | `nextCursor` | `hasMore` | `total` |
+| `searchProjects` | `limit: Int` (default 20), `cursor: String` | `nextCursor` | `hasMore` | `total` |
+| `searchMarketplace` | `input.limit` (default 20), `input.cursor` | `nextCursor` | `hasMore` | `total` |
+| `retirements` *(auth required)* | `limit: Int` (default 20), `cursor: String` | `next_cursor` | `next_cursor != null` | `total_count` |
+| `searchRetirements` *(auth required)* | `limit: Int` (default 20), `cursor: String` | `next_cursor` | `next_cursor != null` | `total_count` |
+| `listCredits` | `input.limit` (default 20), `input.cursor` | — | — | — |
+
+`listCredits` returns a bare list without a page wrapper, so it accepts `cursor` but gives no cursor back. To page through a project's batches, use the REST endpoint `GET /api/v1/credits` instead.
+
+### Coming from Relay (`first` / `after` / `pageInfo`)
+
+The CarbonLedger schema does **not** implement Relay connections. There are no `edges`, `node`, `first`, `after` or `pageInfo` fields, and a query that uses them fails validation. The concepts map one-to-one:
+
+| Relay connection | CarbonLedger equivalent |
+|------------------|-------------------------|
+| `first: 20` | `limit: 20` |
+| `after: $cursor` | `cursor: $cursor` |
+| `pageInfo.endCursor` | `nextCursor` (`next_cursor` on retirement pages) |
+| `pageInfo.hasNextPage` | `hasMore` (on retirement pages: `next_cursor` is not `null`) |
+| `totalCount` | `total` (`total_count` on retirement pages) |
+
+So a Relay-style loop like "read `pageInfo.endCursor`, pass it as `after`, stop when `hasNextPage` is false" becomes "read `nextCursor`, pass it as `cursor`, stop when `hasMore` is false".
+
+### Example: paging through projects
+
+The query takes the cursor as a nullable variable, so the same document works for the first page (`cursor: null`) and for every page after it.
 
 ```graphql
-query SearchMarketplacePage($input: SearchMarketplaceInput!) {
-  searchMarketplace(input: $input) {
-    listings {
-      listingId
+query ProjectsPage($limit: Int, $cursor: String, $country: String) {
+  projects(limit: $limit, cursor: $cursor, country: $country) {
+    projects {
       projectId
-      batchId
-      amountAvailable
-      pricePerCredit
-      status
-      projectName
+      name
+      methodology
+      country
+      vintageYear
     }
     total
     hasMore
@@ -199,16 +230,152 @@ query SearchMarketplacePage($input: SearchMarketplaceInput!) {
 First page:
 
 ```json
-{ "input": { "query": "solar", "limit": 10 } }
+{ "limit": 20, "cursor": null, "country": "BR" }
 ```
 
-Next page (use `nextCursor` from the previous response):
+Response (truncated):
 
 ```json
-{ "input": { "query": "solar", "limit": 10, "cursor": "eyJpZCI6ImxzdF8xMCJ9" } }
+{
+  "data": {
+    "projects": {
+      "projects": [ { "projectId": "proj_001", "name": "Amazon Reforestation A" } ],
+      "total": 57,
+      "hasMore": true,
+      "nextCursor": "eyJpZCI6InByb2pfMDIwIn0"
+    }
+  }
+}
 ```
 
-The same `limit`/`cursor` pattern applies to `listProjects`, `listRetirements`, and `listCredits`.
+Next page: send the same query with the same filters, plus `nextCursor` from the previous response:
+
+```json
+{ "limit": 20, "cursor": "eyJpZCI6InByb2pfMDIwIn0", "country": "BR" }
+```
+
+On the last page `hasMore` is `false` and `nextCursor` is `null`. Stop there.
+
+### JavaScript (fetch)
+
+Works in Node 18+ and in browsers. `projects` is public, so it needs no token. For authenticated queries such as `retirements`, add an `Authorization: Bearer <token>` header.
+
+```js
+const GRAPHQL_URL = 'https://api.carbonledger.com/api/v1/graphql';
+
+const QUERY = `
+  query ProjectsPage($limit: Int, $cursor: String, $country: String) {
+    projects(limit: $limit, cursor: $cursor, country: $country) {
+      projects { projectId name methodology country vintageYear }
+      hasMore
+      nextCursor
+    }
+  }
+`;
+
+async function fetchAllProjects(filters = {}, pageSize = 50) {
+  const all = [];
+  let cursor = null;
+
+  do {
+    const res = await fetch(GRAPHQL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: QUERY,
+        variables: { ...filters, limit: pageSize, cursor },
+      }),
+    });
+    const { data, errors } = await res.json();
+    if (errors?.length) throw new Error(errors.map((e) => e.message).join('; '));
+
+    const page = data.projects;
+    all.push(...page.projects);
+    cursor = page.hasMore ? page.nextCursor : null;
+  } while (cursor);
+
+  return all;
+}
+
+fetchAllProjects({ country: 'BR' }).then((projects) =>
+  console.log(`Fetched ${projects.length} projects`),
+);
+```
+
+### Python (requests)
+
+```python
+import requests
+
+GRAPHQL_URL = "https://api.carbonledger.com/api/v1/graphql"
+
+QUERY = """
+query ProjectsPage($limit: Int, $cursor: String, $country: String) {
+  projects(limit: $limit, cursor: $cursor, country: $country) {
+    projects { projectId name methodology country vintageYear }
+    hasMore
+    nextCursor
+  }
+}
+"""
+
+
+def fetch_all_projects(page_size=50, **filters):
+    projects, cursor = [], None
+    while True:
+        resp = requests.post(
+            GRAPHQL_URL,
+            json={"query": QUERY, "variables": {**filters, "limit": page_size, "cursor": cursor}},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        if body.get("errors"):
+            raise RuntimeError("; ".join(e["message"] for e in body["errors"]))
+
+        page = body["data"]["projects"]
+        projects.extend(page["projects"])
+        if not page["hasMore"]:
+            return projects
+        cursor = page["nextCursor"]
+
+
+if __name__ == "__main__":
+    print(f"Fetched {len(fetch_all_projects(country='BR'))} projects")
+```
+
+### Paging `searchMarketplace`
+
+`searchMarketplace` takes its filters and cursor inside `input`. Keep every filter the same between pages and change only `cursor`:
+
+```json
+{ "input": { "search": "solar", "limit": 10 } }
+```
+
+```json
+{ "input": { "search": "solar", "limit": 10, "cursor": "eyJpZCI6ImxzdF8xMCJ9" } }
+```
+
+### Paging retirements
+
+`retirements` and `searchRetirements` return `next_cursor` and `total_count` (snake_case) and have no `hasMore` field. Loop until `next_cursor` is `null`:
+
+```graphql
+query MyRetirements($cursor: String) {
+  retirements(limit: 50, cursor: $cursor) {
+    retirements { retirementId batchId amount retiredAt txHash }
+    next_cursor
+    total_count
+  }
+}
+```
+
+### Tips
+
+- **Page size:** use 20 to 50 for interactive views and up to 100 for bulk export. Large pages make each request slower without making the whole export much faster.
+- **Changing filters:** if the user changes a filter or sort, drop the cursor and start again from the first page.
+- **Deduplicate on export:** records created while you page can shift what later pages contain. If you need an exact snapshot, dedupe by ID (`projectId`, `listingId`, `retirementId`).
+- **REST parity:** the REST list endpoints use the same `limit`/`cursor`/`nextCursor`/`hasMore` contract. See [API.md: Pagination](API.md#pagination).
 
 ## Errors
 

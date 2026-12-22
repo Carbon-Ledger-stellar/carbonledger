@@ -30,6 +30,8 @@ export default function RetireConfirmModal({
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useScrollLock(true);
+  const normalizedAmount = Number.isFinite(amount) ? Math.trunc(amount) : 0;
+  const isValidAmount = Number.isInteger(amount) && amount >= 1;
 
   // Focus trap
   useEffect(() => {
@@ -96,7 +98,7 @@ export default function RetireConfirmModal({
           }}
         >
           <dt style={{ color: colors.neutral[500], fontWeight: 600 }}>{t("amount")}</dt>
-          <dd style={{ color: colors.neutral[900], margin: 0, fontWeight: 700 }}>{formatTonnes(amount)}</dd>
+          <dd style={{ color: colors.neutral[900], margin: 0, fontWeight: 700 }}>{formatTonnes(normalizedAmount)}</dd>
 
           <dt style={{ color: colors.neutral[500], fontWeight: 600 }}>{t("beneficiary")}</dt>
           <dd style={{ color: colors.neutral[900], margin: 0 }}>{beneficiary}</dd>
@@ -143,11 +145,14 @@ export default function RetireConfirmModal({
           </button>
           <button
             onClick={onConfirm}
+            disabled={!isValidAmount}
             data-testid="confirm-retire-btn"
             style={{
               flex: 1, padding: "0.75rem", borderRadius: "0.5rem",
-              border: "none", background: "#dc2626",
-              color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: "0.9rem",
+              border: "none", background: isValidAmount ? "#dc2626" : colors.neutral[300],
+              color: "#fff", fontWeight: 700,
+              cursor: isValidAmount ? "pointer" : "not-allowed",
+              fontSize: "0.9rem",
             }}
           >
             {t("title")}
