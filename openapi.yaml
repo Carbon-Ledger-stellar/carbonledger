@@ -29,6 +29,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PauseRequest'
+            example:
+              resourceId: res_1234567890
+              reason: Scheduled maintenance
       responses:
         '200':
           description: Resource paused successfully.
@@ -36,36 +39,93 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PauseResponse'
+              example:
+                resourceId: res_1234567890
+                status: paused
+                pausedAt: '2024-01-15T10:30:00Z'
         '400':
           description: Invalid request payload.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: INVALID_REQUEST
+                message: 'Validation failed: resourceId is required.'
+                details:
+                  field: resourceId
+                  issue: must not be blank
         '401':
           description: Authentication required or token invalid.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: UNAUTHORIZED
+                message: Bearer token is missing or has expired.
+                details: null
         '403':
           description: Caller is not permitted to pause this resource.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: FORBIDDEN
+                message: You do not have permission to pause resource res_1234567890.
+                details:
+                  requiredRole: admin
         '404':
           description: Resource not found.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Resource res_1234567890 does not exist.
+                details:
+                  resourceId: res_1234567890
         '409':
           description: Resource is already paused.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: ALREADY_PAUSED
+                message: Resource res_1234567890 is already paused.
+                details:
+                  pausedAt: '2024-01-15T09:00:00Z'
+        '429':
+          description: Too many requests — rate limit exceeded.
+          headers:
+            Retry-After:
+              description: Number of seconds to wait before retrying.
+              schema:
+                type: integer
+                example: 30
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: RATE_LIMIT_EXCEEDED
+                message: Too many requests. Please retry after 30 seconds.
+                details:
+                  retryAfterSeconds: 30
+        '500':
+          description: Unexpected internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: INTERNAL_SERVER_ERROR
+                message: An unexpected error occurred. Please try again later.
+                details:
+                  correlationId: corr_abc123xyz
   /pause/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -86,18 +146,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PauseStatus'
+              example:
+                resourceId: res_1234567890
+                status: paused
+                pausedAt: '2024-01-15T10:30:00Z'
+        '400':
+          description: Invalid path parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: INVALID_REQUEST
+                message: 'Validation failed: id must be a non-empty string.'
+                details:
+                  field: id
+                  issue: must not be blank
         '401':
           description: Authentication required or token invalid.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: UNAUTHORIZED
+                message: Bearer token is missing or has expired.
+                details: null
+        '403':
+          description: Caller is not permitted to view this resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: FORBIDDEN
+                message: You do not have permission to view resource res_1234567890.
+                details:
+                  requiredRole: admin
         '404':
           description: Resource not found.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Resource res_1234567890 does not exist.
+                details:
+                  resourceId: res_1234567890
+        '429':
+          description: Too many requests — rate limit exceeded.
+          headers:
+            Retry-After:
+              description: Number of seconds to wait before retrying.
+              schema:
+                type: integer
+                example: 30
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: RATE_LIMIT_EXCEEDED
+                message: Too many requests. Please retry after 30 seconds.
+                details:
+                  retryAfterSeconds: 30
+        '500':
+          description: Unexpected internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: INTERNAL_SERVER_ERROR
+                message: An unexpected error occurred. Please try again later.
+                details:
+                  correlationId: corr_abc123xyz
     delete:
       summary: Resume a resource
       description: >-
@@ -115,30 +239,93 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PauseResponse'
+              example:
+                resourceId: res_1234567890
+                status: active
+                pausedAt: null
+        '400':
+          description: Invalid path parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: INVALID_REQUEST
+                message: 'Validation failed: id must be a non-empty string.'
+                details:
+                  field: id
+                  issue: must not be blank
         '401':
           description: Authentication required or token invalid.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: UNAUTHORIZED
+                message: Bearer token is missing or has expired.
+                details: null
         '403':
           description: Caller is not permitted to resume this resource.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: FORBIDDEN
+                message: You do not have permission to resume resource res_1234567890.
+                details:
+                  requiredRole: admin
         '404':
           description: Resource not found.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Resource res_1234567890 does not exist.
+                details:
+                  resourceId: res_1234567890
         '409':
           description: Resource is not currently paused.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_PAUSED
+                message: Resource res_1234567890 is not currently paused.
+                details:
+                  currentStatus: active
+        '429':
+          description: Too many requests — rate limit exceeded.
+          headers:
+            Retry-After:
+              description: Number of seconds to wait before retrying.
+              schema:
+                type: integer
+                example: 30
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: RATE_LIMIT_EXCEEDED
+                message: Too many requests. Please retry after 30 seconds.
+                details:
+                  retryAfterSeconds: 30
+        '500':
+          description: Unexpected internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: INTERNAL_SERVER_ERROR
+                message: An unexpected error occurred. Please try again later.
+                details:
+                  correlationId: corr_abc123xyz
 components:
   securitySchemes:
     bearerAuth:
@@ -217,6 +404,37 @@ components:
           nullable: true
           description: Timestamp when the resource was paused, if applicable.
           example: '2024-01-15T10:30:00Z'
+    ErrorResponse:
+      type: object
+      description: >-
+        Standard error response returned for all 4xx and 5xx status codes.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: >-
+            Machine-readable error code that uniquely identifies the error
+            condition. Clients should branch on this value rather than on the
+            HTTP status code alone.
+          example: INVALID_REQUEST
+        message:
+          type: string
+          description: >-
+            Human-readable description of what went wrong. Suitable for
+            logging; do not display raw to end users without sanitisation.
+          example: 'Validation failed: resourceId is required.'
+        details:
+          description: >-
+            Optional structured payload with additional context about the
+            error (e.g. the offending field, a retry hint, or a correlation
+            ID). The shape varies by error code; treat this as freeform JSON.
+          nullable: true
+          example:
+            field: resourceId
+            issue: must not be blank
+    # Retained for backwards compatibility — new code should use ErrorResponse.
     Error:
       type: object
       required:

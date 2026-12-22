@@ -293,16 +293,99 @@ for await (const project of paginateProjects(token, { methodology: 'VCS', countr
 
 ### Error Response Shape
 
+All 4xx and 5xx responses follow the `ErrorResponse` schema defined in `openapi.yaml`:
+
 ```json
 {
-  "statusCode": 400,
-  "message": [
-    "serialEnd must be a positive integer string",
-    "Invalid serial range: serialEnd must be greater than serialStart"
-  ],
-  "error": "Bad Request"
+  "code": "INVALID_REQUEST",
+  "message": "Validation failed: serialEnd must be greater than serialStart.",
+  "details": {
+    "field": "serialEnd",
+    "issue": "must be strictly greater than serialStart"
+  }
 }
 ```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `code` | string | Machine-readable error code — branch on this value in client logic |
+| `message` | string | Human-readable description of the error |
+| `details` | object \| null | Optional structured context (offending field, retry hint, correlation ID, etc.) |
+
+#### 400 — Validation error example
+
+```json
+{
+  "code": "INVALID_REQUEST",
+  "message": "Validation failed: serialEnd must be a positive integer string.",
+  "details": {
+    "field": "serialEnd",
+    "issue": "must not contain decimal points or negative signs"
+  }
+}
+```
+
+#### 401 — Expired token example
+
+```json
+{
+  "code": "UNAUTHORIZED",
+  "message": "Bearer token is missing or has expired.",
+  "details": null
+}
+```
+
+#### 403 — Insufficient role example
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "You do not have permission to mint credits.",
+  "details": {
+    "requiredRole": "admin"
+  }
+}
+```
+
+#### 404 — Resource not found example
+
+```json
+{
+  "code": "NOT_FOUND",
+  "message": "Project proj-vcs-amazon-999 does not exist.",
+  "details": {
+    "resourceId": "proj-vcs-amazon-999"
+  }
+}
+```
+
+#### 429 — Rate limit exceeded example
+
+```json
+{
+  "code": "RATE_LIMIT_EXCEEDED",
+  "message": "Too many requests. Please retry after 47 seconds.",
+  "details": {
+    "retryAfterSeconds": 47
+  }
+}
+```
+
+Check the `Retry-After` response header as well — it contains the same value in seconds.
+
+#### 500 — Internal server error example
+
+```json
+{
+  "code": "INTERNAL_SERVER_ERROR",
+  "message": "An unexpected error occurred. Please try again later.",
+  "details": {
+    "correlationId": "corr_abc123xyz"
+  }
+}
+```
+
+Include the `correlationId` from `details` (or the `X-Correlation-Id` response header) when filing a support request.
 
 ### CarbonLedger Domain Error Codes
 
@@ -321,13 +404,16 @@ These appear in `4xx` responses when a business rule is violated:
 
 ### Python Error Handler
 
+The error handler below uses the `code`, `message`, and `details` fields from the `ErrorResponse` schema.
+
 ```python
 class CarbonLedgerError(Exception):
-    def __init__(self, status_code: int, message, error: str):
+    def __init__(self, status_code: int, code: str, message: str, details=None):
         self.status_code = status_code
-        self.message = message
-        self.error = error
-        super().__init__(f"[{status_code}] {error}: {message}")
+        self.code = code          # machine-readable, e.g. "NOT_FOUND"
+        self.message = message    # human-readable description
+        self.details = details    # optional structured context, may be None
+        super().__init__(f"[{status_code}] {code}: {message}")
 
 def api_request(method: str, path: str, token: str = None, **kwargs) -> dict:
     headers = kwargs.pop("headers", {})
@@ -336,8 +422,41 @@ def api_request(method: str, path: str, token: str = None, **kwargs) -> dict:
     resp = requests.request(method, f"{BASE_URL}{path}", headers=headers, **kwargs)
     if not resp.ok:
         body = resp.json()
-        raise CarbonLedgerError(resp.status_code, body.get("message"), body.get("error", ""))
+        raise CarbonLedgerError(
+            resp.status_code,
+            body.get("code", "UNKNOWN_ERROR"),
+            body.get("message", "An unexpected error occurred."),
+            body.get("details"),
+        )
     return resp.json()
+```
+
+#### JavaScript equivalent
+
+```javascript
+async function apiRequest(method, path, token = null, body = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const err = await res.json();
+    // err.code    — machine-readable, e.g. "RATE_LIMIT_EXCEEDED"
+    // err.message — human-readable description
+    // err.details — optional context object (may be null)
+    const error = new Error(err.message ?? 'Request failed');
+    error.code = err.code;
+    error.details = err.details ?? null;
+    error.status = res.status;
+    throw error;
+  }
+  return res.json();
+}
 ```
 
 ---
