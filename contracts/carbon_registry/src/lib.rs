@@ -44,6 +44,8 @@ pub enum CarbonError {
     EmergencyPaused = 30,
     /// The requested status transition is not allowed from the current state.
     InvalidStatusTransition = 31,
+    /// Pause window is outside the allowed (now, now + 72h] range.
+    InvalidPauseWindow = 32,
 }
 
 // ── Storage Keys ──────────────────────────────────────────────────────────────
@@ -64,6 +66,10 @@ pub enum DataKey {
     ProposalCounter,
     /// Emergency pause flag.
     IsPaused,
+    /// Unix timestamp when a time-bounded pause auto-expires.
+    PauseUntil,
+    /// Stores the pre-freeze project status and metadata so recovery is lossless.
+    FrozenProject(String),
     IssuedSerialRanges,
     /// Address of the carbon_credit contract that is allowed to register serial
     /// ranges without admin auth.  Set by admin via `set_credit_contract()`.
@@ -141,6 +147,16 @@ pub struct SerialRange {
     pub end: u64,
 }
 
+/// Lossless recovery record for a frozen project.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectFreezeRecord {
+    pub previous_status: ProjectStatus,
+    pub reason: String,
+    pub frozen_at: u64,
+    pub frozen_by: Address,
+}
+
 /// A pending upgrade proposal waiting for approvals.
 #[contracttype]
 #[derive(Clone, Debug)]
@@ -195,6 +211,11 @@ impl CarbonRegistryContract {
         env.storage()
             .persistent()
             .set(&DataKey::IsPaused, &false);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &0_u64);
+        env.storage()
+            .persistent()
             .set(&DataKey::IssuedSerialRanges, &Vec::<SerialRange>::new(&env));
         Ok(())
     }
@@ -211,6 +232,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let current_version: u32 = env
             .storage()
@@ -328,6 +350,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let clamped = core::cmp::max(
             MIN_HISTORY_ENTRIES,
@@ -805,6 +828,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         oracle_address.require_auth();
         Self::require_oracle(&env, &oracle_address)?;
+        Self::require_not_paused(&env)?;
 
         let mut project = Self::load_project(&env, &project_id)?;
         project.status = status.clone();
@@ -853,6 +877,7 @@ impl CarbonRegistryContract {
         reason: String,
     ) -> Result<(), CarbonError> {
         Self::require_oracle(&env, &env.invoker())?;
+        Self::require_not_paused(&env)?;
 
         let mut project = Self::load_project(&env, &project_id)?;
         if project.status == ProjectStatus::Suspended {
@@ -895,6 +920,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         oracle_address.require_auth();
         Self::require_oracle(&env, &oracle_address)?;
+        Self::require_not_paused(&env)?;
         let mut project = Self::load_project(&env, &project_id)?;
         project.total_credits_issued = project
             .total_credits_issued
@@ -914,6 +940,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         if amount <= 0 {
             return Err(CarbonError::ZeroAmountNotAllowed);
@@ -957,6 +984,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         if serial_start > serial_end {
             return Err(CarbonError::InvalidSerialRange);
@@ -1021,6 +1049,7 @@ impl CarbonRegistryContract {
     ) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
         env.storage()
             .persistent()
             .set(&DataKey::CreditContract, &credit_contract);
@@ -1041,6 +1070,7 @@ impl CarbonRegistryContract {
         serial_end: u64,
     ) -> Result<(), CarbonError> {
         credit_contract.require_auth();
+        Self::require_not_paused(&env)?;
 
         // Verify the caller is the registered credit contract.
         let registered: Address = env
@@ -1063,6 +1093,7 @@ impl CarbonRegistryContract {
     pub fn add_verifier(env: Env, admin: Address, verifier: Address) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let verifiers: Vec<Address> = env
             .storage()
@@ -1084,6 +1115,7 @@ impl CarbonRegistryContract {
     pub fn remove_verifier(env: Env, admin: Address, verifier: Address) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
+        Self::require_not_paused(&env)?;
 
         let verifiers: Vec<Address> = env
             .storage()
@@ -1154,13 +1186,16 @@ impl CarbonRegistryContract {
 
     // ── Emergency Pause (#1012) ────────────────────────────────────────────────
 
-    /// Pause the contract. All state-mutating calls will be rejected while paused.
-    /// Admin-only.
+    /// Pause the contract indefinitely. All state-mutating calls are rejected
+    /// while paused. Admin-only and idempotent.
     pub fn pause(env: Env, admin: Address) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
 
         env.storage().persistent().set(&DataKey::IsPaused, &true);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &u64::MAX);
 
         env.events().publish(
             (symbol_short!("c_ledger"), symbol_short!("paused")),
@@ -1169,13 +1204,36 @@ impl CarbonRegistryContract {
         Ok(())
     }
 
-    /// Unpause the contract. Restores normal operation.
-    /// Admin-only.
+    /// Pause the contract for a bounded window (max 72 hours). Admin-only.
+    pub fn pause_operations(
+        env: Env,
+        admin: Address,
+        until_timestamp: u64,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        let now = env.ledger().timestamp();
+        if until_timestamp <= now || until_timestamp > now.saturating_add(72 * 60 * 60) {
+            return Err(CarbonError::InvalidPauseWindow);
+        }
+        env.storage().persistent().set(&DataKey::IsPaused, &true);
+        env.storage()
+            .persistent()
+            .set(&DataKey::PauseUntil, &until_timestamp);
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("paused")),
+            (admin, now),
+        );
+        Ok(())
+    }
+
+    /// Unpause the contract. Restores normal operation. Admin-only.
     pub fn unpause(env: Env, admin: Address) -> Result<(), CarbonError> {
         admin.require_auth();
         Self::require_admin(&env, &admin)?;
 
         env.storage().persistent().set(&DataKey::IsPaused, &false);
+        env.storage().persistent().set(&DataKey::PauseUntil, &0_u64);
 
         env.events().publish(
             (symbol_short!("c_ledger"), symbol_short!("unpaused")),
@@ -1184,13 +1242,30 @@ impl CarbonRegistryContract {
         Ok(())
     }
 
+    /// Alias for `unpause`, provided for a uniform API across all contracts.
+    pub fn unpause_operations(env: Env, admin: Address) -> Result<(), CarbonError> {
+        Self::unpause(env, admin)
+    }
+
     /// Returns `true` if the contract is currently paused. Query functions are
     /// always accessible regardless of pause state.
     pub fn is_paused(env: Env) -> bool {
-        env.storage()
+        Self::get_pause_state(env)
+    }
+
+    /// Returns the effective pause state (timed or indefinite).
+    pub fn get_pause_state(env: Env) -> bool {
+        let paused: bool = env
+            .storage()
             .persistent()
             .get(&DataKey::IsPaused)
-            .unwrap_or(false)
+            .unwrap_or(false);
+        let until: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseUntil)
+            .unwrap_or(u64::MAX);
+        paused && (until == u64::MAX || until > env.ledger().timestamp())
     }
 
     fn require_not_paused(env: &Env) -> Result<(), CarbonError> {
@@ -1199,10 +1274,109 @@ impl CarbonRegistryContract {
             .persistent()
             .get(&DataKey::IsPaused)
             .unwrap_or(false);
-        if paused {
+        if !paused {
+            return Ok(());
+        }
+        let until: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PauseUntil)
+            .unwrap_or(u64::MAX);
+        let now = env.ledger().timestamp();
+        if until == u64::MAX || until > now {
             return Err(CarbonError::EmergencyPaused);
         }
+        env.storage().persistent().set(&DataKey::IsPaused, &false);
+        env.storage().persistent().set(&DataKey::PauseUntil, &0_u64);
         Ok(())
+    }
+
+    // -- Emergency recovery: freeze / unfreeze a project without data loss --
+
+    /// Freeze a project (governance/admin recovery action). Blocks all
+    /// mutations for the project while preserving its state for later
+    /// unfreezing. Callable while the contract is paused.
+    pub fn freeze_project(
+        env: Env,
+        admin: Address,
+        project_id: String,
+        reason: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::FrozenProject(project_id.clone()))
+        {
+            return Ok(());
+        }
+
+        let mut project = Self::load_project(&env, &project_id)?;
+        if project.status == ProjectStatus::Suspended {
+            return Ok(());
+        }
+        let now = env.ledger().timestamp();
+        let record = ProjectFreezeRecord {
+            previous_status: project.status.clone(),
+            reason: reason.clone(),
+            frozen_at: now,
+            frozen_by: admin.clone(),
+        };
+        project.status = ProjectStatus::Suspended;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Project(project_id.clone()), &project);
+        env.storage()
+            .persistent()
+            .set(&DataKey::FrozenProject(project_id.clone()), &record);
+
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("proj_frz")),
+            (project_id, admin, reason, now),
+        );
+        Ok(())
+    }
+
+    /// Unfreeze a project, restoring the exact status it had before freezing.
+    /// Admin-only and callable while the contract is paused.
+    pub fn unfreeze_project(
+        env: Env,
+        admin: Address,
+        project_id: String,
+        reason: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+
+        let record: ProjectFreezeRecord = env
+            .storage()
+            .persistent()
+            .get(&DataKey::FrozenProject(project_id.clone()))
+            .ok_or(CarbonError::InvalidStatusTransition)?;
+        let mut project = Self::load_project(&env, &project_id)?;
+        project.status = record.previous_status;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Project(project_id.clone()), &project);
+        env.storage()
+            .persistent()
+            .remove(&DataKey::FrozenProject(project_id.clone()));
+
+        let now = env.ledger().timestamp();
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("proj_unf")),
+            (project_id, admin, reason, now),
+        );
+        Ok(())
+    }
+
+    /// Returns the freeze record for a project, if one exists.
+    pub fn get_freeze_record(env: Env, project_id: String) -> Option<ProjectFreezeRecord> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::FrozenProject(project_id))
     }
 }
 
