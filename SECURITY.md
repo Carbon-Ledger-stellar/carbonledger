@@ -24,6 +24,21 @@ Secrets are rotated on a regular schedule and immediately upon suspected comprom
 
 See `secrets-management.md` for the full operational runbook covering secret provisioning, access policies, and rotation procedures.
 
+## Leaked credential response
+
+If a credential (API key, service-account key, signing key, private key) reaches this repository — in code, a comment, or a commit — treat it as compromised and respond in this order:
+
+1. **Revoke and rotate first.** Rotate the credential in the secrets manager (issue a new key, update consumers) before touching git. Deleting the text without rotating leaves the leaked value usable.
+2. **Remove the value from the tip of every branch** so no current checkout contains it, and confirm the removal with a secret scan (the TruffleHog CI job in `.github/workflows/security.yml`).
+3. **Scrub history only as a coordinated action.** Rewriting history with `git filter-repo` or BFG changes every commit SHA and forces re-clones for all contributors and open PRs, so it is a maintainer decision, not part of a normal fix PR. When the maintainers decide to scrub, use:
+   ```sh
+   git filter-repo --replace-text <(printf '<literal-secret-fragment>=>***REMOVED***\n')
+   ```
+   and coordinate the force-push, re-clones and any open-PR rebases in advance. If the leaked value had already been rotated (step 1), the copy in history is inert and scrubbing can be scheduled rather than done urgently.
+4. **Record the incident** — what leaked, when it was rotated, and whether history was scrubbed — in the security runbook.
+
+Secret scanning runs in CI (`.github/workflows/security.yml`, TruffleHog): PRs and pushes fail on any verified or unknown finding in the new commits, and scheduled full-history scans fail on verified findings. Add `.trufflehogignore` exclusions only for confirmed placeholders, with a comment explaining why each is safe.
+
 ## Supported Versions
 
 Security fixes are applied to the latest release. Please ensure you are running a supported version before reporting an issue.

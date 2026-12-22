@@ -21,6 +21,7 @@ import { StatsModule } from "./stats/stats.module";
 import { QueueModule } from "./queue/queue.module";
 import { IndexerModule } from "./indexer/indexer.module";
 import { UploadsModule } from "./uploads/uploads.module";
+import { ImportsModule } from "./imports/imports.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuditInterceptor } from "./audit/audit.interceptor";
 import { PrismaService } from "./prisma.service";
@@ -195,6 +196,7 @@ class HealthController {
     StatsModule,
     QueueModule,
     UploadsModule,
+    ImportsModule,
     AuditModule,
     VerifiersModule,
     AdminModule,

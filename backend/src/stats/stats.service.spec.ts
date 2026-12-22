@@ -17,6 +17,11 @@ describe('StatsService', () => {
     carbonProject: {
       count: jest.fn(),
     },
+    marketListing: {
+      count: jest.fn(),
+      findMany: jest.fn(),
+    },
+    $queryRaw: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -44,6 +49,7 @@ describe('StatsService', () => {
       mockPrismaService.marketListing.count.mockResolvedValue(0);
       mockPrismaService.carbonProject.count.mockResolvedValue(0);
       mockPrismaService.marketListing.findMany.mockResolvedValue([]);
+      mockPrismaService.$queryRaw.mockResolvedValue([{ total: null }]);
 
       const result = await service.getAggregateStats();
 
@@ -65,6 +71,7 @@ describe('StatsService', () => {
         { pricePerCredit: '10', amountAvailable: { toString: () => '50' } },
         { pricePerCredit: '20', amountAvailable: { toString: () => '25' } },
       ]);
+      mockPrismaService.$queryRaw.mockResolvedValue([{ total: '1000' }]);
 
       const result = await service.getAggregateStats();
 
@@ -86,10 +93,11 @@ describe('StatsService', () => {
         { pricePerCredit: '15.5', amountAvailable: { toString: () => '100' } },
         { pricePerCredit: '25.0', amountAvailable: { toString: () => '200' } },
       ]);
+      mockPrismaService.$queryRaw.mockResolvedValue([{ total: '6550' }]);
 
       const result = await service.getAggregateStats();
 
-      expect(result.total_usdc_volume).toBe(6550); // (15.5 * 100) + (25.0 * 200) = 1550 + 5000 = 6550
+      expect(result.total_usdc_volume).toBe(6550); // SUM(price * amountAvailable) over Sold listings
     });
 
     it('should use parallel queries for performance', async () => {
@@ -104,7 +112,7 @@ describe('StatsService', () => {
       expect(mockPrismaService.retirementRecord.aggregate).toHaveBeenCalled();
       expect(mockPrismaService.marketListing.count).toHaveBeenCalled();
       expect(mockPrismaService.carbonProject.count).toHaveBeenCalled();
-      expect(mockPrismaService.marketListing.findMany).toHaveBeenCalled();
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalled();
     });
   });
 });
