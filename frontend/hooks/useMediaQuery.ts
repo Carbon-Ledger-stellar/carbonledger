@@ -26,3 +26,20 @@ export function useIsMobile(): boolean {
 export function useIsTablet(): boolean {
   return useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
 }
+
+/**
+ * True when the user prefers reduced motion (issue #1758).
+ * JavaScript-driven animations must check this and fall back to an
+ * instant state change or a plain opacity fade.
+ */
+export function usePrefersReducedMotion(): boolean {
+  return useMediaQuery("(prefers-reduced-motion: reduce)");
+}
+
+/** Non-hook variant for use inside effects and event handlers. */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { colors, borderRadius, shadows } from "../styles/design-system";
 import { useFormValidation } from "../hooks/useFormValidation";
 import type { ValidationRule } from "../hooks/useFormValidation";
@@ -128,6 +128,8 @@ export default function ProjectRegistrationForm() {
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(EMPTY);
   const [docFile, setDocFile] = useState(null as File | null);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef(null as HTMLInputElement | null);
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState("idle" as "idle" | "loading" | "success" | "error");
   const [message, setMessage] = useState("");
@@ -178,6 +180,38 @@ export default function ProjectRegistrationForm() {
     const stepFields = ["documentsCid"] as (keyof FormState)[];
     const values = stepFields.reduce((acc, f) => ({ ...acc, [f]: form[f] }), {} as Record<keyof FormState, unknown>);
     return validateForm(values);
+  }
+
+  function selectDocFile(file: File | null) {
+    setDocFile(file);
+    clearErrors();
+  }
+
+  function openFilePicker() {
+    fileInputRef.current?.click();
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    selectDocFile(e.dataTransfer.files?.[0] ?? null);
+  }
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+  }
+
+  function handleDropZoneKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openFilePicker();
+    }
   }
 
   async function uploadToIPFS() {
@@ -449,23 +483,39 @@ export default function ProjectRegistrationForm() {
             Files are stored on IPFS via Pinata.
           </p>
           <Field label="Upload PDF Document" error={errors.documentsCid} fieldId="field-documentsCid">
-            <div style={{
-              border: `2px dashed ${errors.documentsCid ? colors.suspended.border : colors.neutral[300]}`,
-              borderRadius: borderRadius.lg, padding: "1.5rem", textAlign: "center",
-              background: colors.surfaceAlt,
-            }}>
-              <input type="file" accept=".pdf" id="field-documentsCid"
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Document drop zone. Press Enter or Space to browse files, or drag and drop a PDF here."
+              aria-describedby={errors.documentsCid ? "doc-upload-instructions field-documentsCid-error" : "doc-upload-instructions"}
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onKeyDown={handleDropZoneKeyDown}
+              onClick={e => { if (e.target === e.currentTarget) openFilePicker(); }}
+              style={{
+                border: `2px dashed ${errors.documentsCid ? colors.suspended.border : isDragging ? colors.primary[500] : colors.neutral[300]}`,
+                borderRadius: borderRadius.lg, padding: "1.5rem", textAlign: "center",
+                background: isDragging ? colors.primary[50] : colors.surfaceAlt,
+                cursor: "pointer",
+              }}>
+              <input ref={fileInputRef} type="file" accept=".pdf" id="field-documentsCid"
                 aria-invalid={!!errors.documentsCid || undefined}
                 aria-describedby={errors.documentsCid ? "field-documentsCid-error" : undefined}
                 style={{ display: "none" }}
-                onChange={e => { setDocFile(e.target.files?.[0] ?? null); clearErrors(); }} />
-              <label htmlFor="field-documentsCid" style={{ cursor: "pointer" }}>
-                {docFile ? (
-                  <span style={{ color: colors.primary[700], fontWeight: 600 }}>📄 {docFile.name}</span>
-                ) : (
-                  <span style={{ color: colors.neutral[400] }}>Click to select a PDF file</span>
-                )}
-              </label>
+                onChange={e => selectDocFile(e.target.files?.[0] ?? null)} />
+              <p id="doc-upload-instructions" style={{ color: colors.neutral[500], fontSize: "0.8rem", margin: "0 0 0.75rem" }}>
+                Drag and drop a PDF file here, or press Enter or Space to browse files.
+              </p>
+              {docFile ? (
+                <span style={{ color: colors.primary[700], fontWeight: 600 }}>📄 {docFile.name}</span>
+              ) : (
+                <span style={{ color: colors.neutral[400] }}>No file selected</span>
+              )}
+              <button type="button" onClick={openFilePicker}
+                style={{ ...btnStyle(colors.primary[600]), marginTop: "0.75rem", display: "block", width: "100%" }}>
+                Browse files
+              </button>
               {docFile && !form.documentsCid && (
                 <button type="button" onClick={uploadToIPFS} disabled={uploading}
                   style={{ ...btnStyle(colors.primary[600]), marginTop: "0.75rem", display: "block", width: "100%" }}>

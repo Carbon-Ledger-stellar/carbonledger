@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 export interface AccountSettings {
   name: string;
@@ -27,10 +36,13 @@ export default function AccountSettingsForm({
   const [savedValues, setSavedValues] = useState<AccountSettings>(initialValues);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   const dirty = !isEqual(values, savedValues);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
 
   // Warn on tab close / reload while there are unsaved changes.
   useEffect(() => {
@@ -61,18 +73,29 @@ export default function AccountSettingsForm({
       if (nextUrl.origin !== window.location.origin) return;
       if (nextUrl.pathname === window.location.pathname) return;
 
-      const confirmed = window.confirm(
-        'You have unsaved changes. Leave this page and discard them?'
-      );
-      if (!confirmed) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingHref(nextUrl.pathname + nextUrl.search + nextUrl.hash);
     };
 
     document.addEventListener('click', handleClick, true);
     return () => document.removeEventListener('click', handleClick, true);
   }, []);
+
+  // Warn on browser back/forward navigation while dirty.
+  useEffect(() => {
+    if (!dirty) return;
+
+    const handlePopState = () => {
+      if (!dirtyRef.current) return;
+      // Push the current entry back so the user stays on the form until they decide.
+      window.history.pushState(null, '', window.location.href);
+      setPendingHref(window.location.pathname + window.location.search + window.location.hash);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [dirty]);
 
   const handleChange = useCallback(
     (field: keyof AccountSettings) =>
@@ -85,18 +108,39 @@ export default function AccountSettingsForm({
     []
   );
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     setError(null);
     try {
-      await onSave(values);
-      setSavedValues(values);
+      await onSave(valuesRef.current);
+      setSavedValues(valuesRef.current);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings.');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await save();
+  };
+
+  const handleSaveAndContinue = async () => {
+    const saved = await save();
+    if (!saved) return;
+    const href = pendingHref;
+    setPendingHref(null);
+    if (href) router.push(href);
+  };
+
+  const handleDiscard = () => {
+    const href = pendingHref;
+    setPendingHref(null);
+    setValues(savedValues);
+    if (href) router.push(href);
   };
 
   return (
