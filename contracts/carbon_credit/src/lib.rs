@@ -92,6 +92,8 @@ pub enum DataKey {
     UpgradeHistory,
     PauseEnabled,
     PauseUntil,
+    /// Lossless recovery record for a frozen credit batch.
+    FrozenBatch(String),
     VintageYearMin,
     VintageYearMax,
     /// Maximum number of upgrade history entries to retain.
@@ -195,6 +197,16 @@ pub struct CreditBatch {
 pub struct CreditBatchWithExpiry {
     pub batch: CreditBatch,
     pub is_expired: bool,
+}
+
+/// Lossless recovery record for a frozen credit batch.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchFreezeRecord {
+    pub previous_status: CreditStatus,
+    pub reason: String,
+    pub frozen_at: u64,
+    pub frozen_by: Address,
 }
 
 #[contracttype]
@@ -615,6 +627,94 @@ impl CarbonCreditContract {
             },
         );
         Ok(())
+    }
+
+    // -- Emergency recovery: freeze / unfreeze a credit batch without data loss --
+
+    /// Freeze a credit batch (governance/admin recovery action). Existing
+    /// balance and retirement data is preserved; transfers and retirements on
+    /// the batch are blocked until it is unfrozen. Callable while paused.
+    pub fn freeze_batch(
+        env: Env,
+        admin: Address,
+        batch_id: String,
+        reason: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_role(&env, &admin, Role::Admin)?;
+
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::FrozenBatch(batch_id.clone()))
+        {
+            return Ok(());
+        }
+
+        let mut batch = Self::load_batch(&env, &batch_id)?;
+        if batch.status == CreditStatus::Suspended {
+            return Ok(());
+        }
+        let now = env.ledger().timestamp();
+        let record = BatchFreezeRecord {
+            previous_status: batch.status.clone(),
+            reason: reason.clone(),
+            frozen_at: now,
+            frozen_by: admin.clone(),
+        };
+        batch.status = CreditStatus::Suspended;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Batch(batch_id.clone()), &batch);
+        env.storage()
+            .persistent()
+            .set(&DataKey::FrozenBatch(batch_id.clone()), &record);
+
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("batch_frz")),
+            (batch_id, admin, reason, now),
+        );
+        Ok(())
+    }
+
+    /// Unfreeze a credit batch, restoring the exact status it had before.
+    /// Admin-only and callable while the contract is paused.
+    pub fn unfreeze_batch(
+        env: Env,
+        admin: Address,
+        batch_id: String,
+        reason: String,
+    ) -> Result<(), CarbonError> {
+        admin.require_auth();
+        Self::require_role(&env, &admin, Role::Admin)?;
+
+        let record: BatchFreezeRecord = env
+            .storage()
+            .persistent()
+            .get(&DataKey::FrozenBatch(batch_id.clone()))
+            .ok_or(CarbonError::ProjectSuspended)?;
+        let mut batch = Self::load_batch(&env, &batch_id)?;
+        batch.status = record.previous_status;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Batch(batch_id.clone()), &batch);
+        env.storage()
+            .persistent()
+            .remove(&DataKey::FrozenBatch(batch_id.clone()));
+
+        let now = env.ledger().timestamp();
+        env.events().publish(
+            (symbol_short!("c_ledger"), symbol_short!("batch_unf")),
+            (batch_id, admin, reason, now),
+        );
+        Ok(())
+    }
+
+    /// Returns the freeze record for a batch, if one exists.
+    pub fn get_batch_freeze_record(env: Env, batch_id: String) -> Option<BatchFreezeRecord> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::FrozenBatch(batch_id))
     }
 
     pub fn set_vintage_year_bounds(
