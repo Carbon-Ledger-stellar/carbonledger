@@ -380,11 +380,14 @@ export default function RetirementCertificatePdf({
             border: "none",
             borderRadius: "0.5rem",
             padding: "0.75rem 2rem",
+            minHeight: "44px",
+            minWidth: "44px",
             fontSize: "0.9rem",
             fontWeight: 600,
             cursor: isGenerating ? "not-allowed" : "pointer",
             display: "flex",
             alignItems: "center",
+            justifyContent: "center",
             gap: "0.5rem",
           }}
         >
@@ -405,7 +408,10 @@ export default function RetirementCertificatePdf({
               Generating PDF…
             </>
           ) : (
-            <>⬇ Download PDF</>
+            <>
+              <span aria-hidden="true">⬇</span>
+              Download PDF
+            </>
           )}
         </button>
 
@@ -419,6 +425,8 @@ export default function RetirementCertificatePdf({
             border: `1.5px solid ${colors.primary[300]}`,
             borderRadius: "0.5rem",
             padding: "0.75rem 2rem",
+            minHeight: "44px",
+            minWidth: "44px",
             fontSize: "0.9rem",
             fontWeight: 600,
             cursor: "pointer",
