@@ -1,0 +1,17 @@
+%% Source for docs/assets/temporal-versioning.svg
+%% Regenerate: see docs/assets/README.md
+sequenceDiagram
+    autonumber
+    participant API as Backend service
+    participant Main as CarbonProject (current row)
+    participant Hist as CarbonProjectHistory
+    API->>Main: INSERT project (started_at = t0, ended_at = NULL)
+    Note over Main: Version 1 is active
+    API->>Main: UPDATE status = VERIFIED at t1
+    Main->>Hist: Copy version 1 with ended_at = t1
+    Main->>Main: Set started_at = t1 (version 2 active)
+    API->>Main: UPDATE status = ACTIVE at t2
+    Main->>Hist: Copy version 2 with ended_at = t2
+    Main->>Main: Set started_at = t2 (version 3 active)
+    API->>Hist: Point-in-time query: started_at <= T < ended_at
+    Hist-->>API: Snapshot valid at time T

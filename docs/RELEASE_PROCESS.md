@@ -172,6 +172,7 @@ Use this checklist for backend, frontend, and oracle bridge releases. Each artif
 - [ ] **Scope confirmed** — the changes are listed in the release notes and the version bump follows the [off-chain SemVer rules](#backend).
 - [ ] **CI green** — all required checks (lint, typecheck, unit, integration, e2e) pass on the tagged commit.
 - [ ] **Changelog updated** — `CHANGELOG.md` has an entry for the new version.
+- [ ] **Traceability matrix regenerated** — run `node scripts/generate-traceability-matrix.js`, commit [`docs/ACCEPTANCE_CRITERIA_VERIFICATION.md`](./ACCEPTANCE_CRITERIA_VERIFICATION.md), and review the *Gaps* section. New gaps need a linked follow-up issue before release.
 - [ ] **Rollback plan documented** — the previous known-good version is identified and the rollback procedure is written down in the release notes.
 - [ ] **Tag pushed** — `backend/vX.Y.Z`, `frontend/vX.Y.Z`, or `oracle/vX.Y.Z` is pushed and points at the deployed commit.
 

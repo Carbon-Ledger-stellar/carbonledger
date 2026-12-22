@@ -1,5 +1,7 @@
 # Acceptance Criteria Checklist
 
+> **Traceability:** each criterion below has a stable ID in [`acceptance-criteria.json`](./acceptance-criteria.json). The generated matrix linking every criterion to its test file and test name, including untested gaps, is in [`docs/ACCEPTANCE_CRITERIA_VERIFICATION.md`](../../docs/ACCEPTANCE_CRITERIA_VERIFICATION.md).
+
 ## Issue: NestJS Integration Tests with Test Database
 
 ### ✅ Test DB Spun Up in CI via Docker

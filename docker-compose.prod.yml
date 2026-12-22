@@ -1,5 +1,3 @@
-version: '3.8'
-
 # Production images must be immutable: BACKEND_IMAGE and FRONTEND_IMAGE are
 # injected at deploy time by CI (IMAGE_TAG) and must reference a digest
 # (e.g. sha256:...) or a semver tag (e.g. 1.4.2). The mutable `latest` tag is

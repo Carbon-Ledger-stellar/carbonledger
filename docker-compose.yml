@@ -1,5 +1,3 @@
-version: "3.9"
-
 # ── Shared logging driver ─────────────────────────────────────────────────────
 # All app services use json-file so Promtail can tail them via the Docker socket.
 x-logging: &default-logging
