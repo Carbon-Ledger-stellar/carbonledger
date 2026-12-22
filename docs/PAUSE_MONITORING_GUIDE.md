@@ -165,7 +165,7 @@ To query both contracts in one shot and display results side by side:
 
 ```bash
 #!/usr/bin/env bash
-# scripts/check-pause-status.sh
+# check-pause-status.sh — save this snippet locally; it is not shipped in scripts/
 
 NETWORK="${STELLAR_NETWORK:-testnet}"
 SOURCE="${STELLAR_SOURCE_ACCOUNT:-deployer}"
@@ -204,8 +204,8 @@ done
 Run with:
 
 ```bash
-chmod +x scripts/check-pause-status.sh
-./scripts/check-pause-status.sh
+chmod +x check-pause-status.sh
+./check-pause-status.sh
 ```
 
 ### 3.2 REST API
@@ -473,7 +473,7 @@ curl -s -X POST "$SOROBAN_RPC" \
 
 ```bash
 #!/usr/bin/env bash
-# scripts/query-pause-history.sh
+# query-pause-history.sh — save this snippet locally; it is not shipped in scripts/
 
 SOROBAN_RPC="${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}"
 START_LEDGER="${1:-1}"

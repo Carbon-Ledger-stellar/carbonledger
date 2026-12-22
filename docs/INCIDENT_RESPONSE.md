@@ -488,8 +488,7 @@ These severity definitions must be checked in a tabletop exercise before they ar
 ### Runbooks & Procedures
 - **Database Failover:** `docs/FAILOVER_RUNBOOKS.md#database-failover`
 - **API Recovery:** `docs/FAILOVER_RUNBOOKS.md#api-recovery`
-- **Network Troubleshooting:** `scripts/network-troubleshooting.sh`
-- **Emergency Rollback:** `scripts/emergency-rollback.sh`
+- **Emergency Rollback:** `scripts/rollback.sh [environment]` (stops canary traffic and runs `kubectl rollout undo` on the backend)
 
 ### Communication
 - **Status Page:** status.carbonledger.io
