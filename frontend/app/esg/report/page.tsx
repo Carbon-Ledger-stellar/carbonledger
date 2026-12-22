@@ -7,6 +7,7 @@ import { EsgKpiCards } from "../../../components/EsgKpiCards";
 import { EsgBarChart } from "../../../components/EsgBarChart";
 import { EsgPieChart } from "../../../components/EsgPieChart";
 import { EsgDateRangeFilter } from "../../../components/EsgDateRangeFilter";
+import { Select } from "../../../components/Select";
 import {
   filterByDateRange,
   aggregateBarChartData,
@@ -354,13 +355,7 @@ export default function EsgReportPage() {
             >
               Methodology
             </label>
-            <select
-              style={{
-                width: "100%",
-                padding: "0.5rem",
-                border: `1px solid ${colors.neutral[300]}`,
-                borderRadius: "0.375rem",
-              }}
+            <Select
               value={filters.methodology}
               onChange={(e) => setFilters({ ...filters, methodology: e.target.value })}
             >
@@ -369,7 +364,7 @@ export default function EsgReportPage() {
                   {m || "All"}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>
@@ -384,13 +379,7 @@ export default function EsgReportPage() {
             >
               Country
             </label>
-            <select
-              style={{
-                width: "100%",
-                padding: "0.5rem",
-                border: `1px solid ${colors.neutral[300]}`,
-                borderRadius: "0.375rem",
-              }}
+            <Select
               value={filters.country}
               onChange={(e) => setFilters({ ...filters, country: e.target.value })}
             >
@@ -399,7 +388,7 @@ export default function EsgReportPage() {
                   {c || "All"}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>
@@ -414,13 +403,7 @@ export default function EsgReportPage() {
             >
               Vintage Year
             </label>
-            <select
-              style={{
-                width: "100%",
-                padding: "0.5rem",
-                border: `1px solid ${colors.neutral[300]}`,
-                borderRadius: "0.375rem",
-              }}
+            <Select
               value={filters.vintageYear || ""}
               onChange={(e) =>
                 setFilters({
@@ -434,7 +417,7 @@ export default function EsgReportPage() {
                   {v || "All"}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>

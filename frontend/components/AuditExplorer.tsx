@@ -18,6 +18,7 @@ import { useAuditCache } from "../hooks/useAuditCache";
 import { useNetworkStatus } from "../hooks/useNetworkStatus";
 import { useAuditSync } from "../hooks/useAuditSync";
 import NetworkStatusIndicator from "./NetworkStatusIndicator";
+import { Select } from "./Select";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -205,23 +206,17 @@ export default function AuditExplorer() {
         >
           Filter by field
         </label>
-        <select
+        <Select
           id="audit-filter"
           aria-label="Filter search by field"
           value={filter}
           onChange={(e) => setFilter(e.target.value as FilterField)}
-          style={{
-            border: `1px solid ${colors.neutral[300]}`,
-            borderRadius: "0.5rem",
-            padding: "0.6rem 0.75rem",
-            fontSize: "0.875rem",
-            color: colors.neutral[700],
-          }}
+          fullWidth={false}
         >
           <option value="all">All fields</option>
           <option value="project">Project</option>
           <option value="batch">Batch</option>
-        </select>
+        </Select>
 
         {/* Manual sync button */}
         <button
