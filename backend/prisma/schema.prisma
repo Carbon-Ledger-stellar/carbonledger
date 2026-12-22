@@ -223,7 +223,7 @@ model MarketListing {
   batchId         String
   seller          String
   amountAvailable Decimal  @db.Decimal(18, 2)
-  pricePerCredit  String
+  pricePerCredit  Decimal  @db.Decimal(18, 8)
   vintageYear     Int
   methodology     String
   country         String

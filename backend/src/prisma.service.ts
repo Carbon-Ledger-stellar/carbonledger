@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { poolMetricsRegistry } from "./common/metrics.registry";
 import { RedisService } from "./redis.service";
 import { createPrismaCacheMiddleware, PrismaCacheMiddlewareOptions } from "./cache/prisma-cache.middleware";
+import { createSoftDeleteMiddleware } from "./common/soft-delete.middleware";
 
 // ── Connection pool constants (#1024) ─────────────────────────────────────────
 //
