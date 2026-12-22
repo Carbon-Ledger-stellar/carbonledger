@@ -1,7 +1,112 @@
 # Incident Response Guide
 
-**Version:** 1.0  
-**Last Updated:** August 28, 2026
+**Version:** 1.1  
+**Last Updated:** December 18, 2026
+
+**Contents:** [Severity Levels](#severity-levels-p1p4) · [Triage Flowchart](#initial-triage-flowchart) · [Escalation Paths & Contacts](#escalation-paths--contacts) · [Workflow](#incident-response-workflow) · [Tabletop Exercise](#tabletop-exercise) · [Quick Fixes](#common-incidents--quick-fixes)
+
+---
+
+## Severity Levels (P1–P4)
+
+Assign a severity in the first 5 minutes, using the **highest** row where **any** criterion is true. If unsure between two levels, pick the higher one; downgrading later is cheap. Re-evaluate every time new impact data arrives, and post each change in the incident channel with the criterion that triggered it.
+
+P1–P4 map directly onto the Critical/High/Medium tiers used in [runbooks/escalation.md](runbooks/escalation.md) and the per-scenario runbooks.
+
+| | **P1 — Critical** | **P2 — High** | **P3 — Medium** | **P4 — Low** |
+|---|---|---|---|---|
+| **On-chain integrity** | Any confirmed unauthorised mint, transfer or retirement; double-counting confirmed; admin or oracle key compromised | Suspected (unconfirmed) integrity issue under active investigation; contract paused as a precaution | Oracle data stale beyond SLA for ≥ 1 project; circuit breaker tripped | None |
+| **Funds / revenue at risk** | Any USDC leaving contracts to unexpected addresses, **or** ≥ $10,000 of trades blocked or at risk | $1,000–$10,000 of trades blocked, or marketplace purchases failing > 25% | < $1,000 of trades affected; fee or price display wrong but settlement correct | No financial impact |
+| **Users affected** | ≥ 50% of active users cannot log in, view credits or transact | 10–50% of active users affected, **or** a core flow (purchase, retirement, certificate) is down for everyone | < 10% of users, or a non-core feature (search, notifications, analytics, export) is down | Single user, or cosmetic |
+| **Availability / performance** | API or frontend fully down (health checks failing ≥ 2 consecutive minutes) | API 5xx rate > 5% for 5 min, **or** p95 latency > 5× baseline | API 5xx rate 1–5%, or p95 latency 2–5× baseline | Within SLO; degradation only in internal tools |
+| **Data** | Confirmed loss or corruption of production data, or personal data exposed | Backup or replication failed and RPO at risk; data inconsistency between DB and chain on > 10 records | Inconsistency on ≤ 10 records with a known reconciliation path | None |
+| **Security** | Active exploitation, credential leak, or reproducible exploit in the wild | Credible vulnerability report with no evidence of exploitation | Low-risk vulnerability (needs unlikely preconditions) | Hardening suggestion |
+| **Example** | Fraudulent mints detected; DB primary lost with no failover | Retirement flow failing; Horizon/RPC outage blocking all writes | Certificate PDFs delayed > 1 h; one oracle feed stale | Typo on status page; flaky internal dashboard |
+
+**Response targets by severity**
+
+| | P1 | P2 | P3 | P4 |
+|---|---|---|---|---|
+| Acknowledge | Immediately, 24×7 page | < 1 h business hours / < 2 h off-hours (page) | < 4 h | Next business day |
+| Mitigation target | 15 min | 2 h | 1 business day | Next planned release |
+| Incident commander | Required (not the hands-on engineer) | Required | On-call engineer | Not required |
+| Status page | Within 15 min | Within 30 min | Only if customer-visible | No |
+| Update cadence | Every 15 min | Every 30 min | Daily until resolved | On resolution |
+| Post-mortem | Required, within 24 h | Required, within 48 h | Optional, within 1 week | No |
+
+**Notes**
+
+- "Active users" means distinct authenticated users in the trailing 24 h (Grafana *Users* panel). If the panel itself is down, estimate from API request logs.
+- Dollar thresholds are measured as the USDC value of listings or purchases that are blocked or at risk during the incident window. Use the marketplace volume panel for the same hours of the previous week as the baseline.
+- Any incident involving on-chain integrity, funds leaving contracts, or exposed credentials is **at least P2** even when no user-visible impact exists yet.
+- A P3 that is unresolved after its mitigation target, or whose impact grows, is upgraded to P2.
+
+---
+
+## Initial Triage Flowchart
+
+Follow this in order. Stop at the first "yes".
+
+```mermaid
+flowchart TD
+    A[Alert or report received] --> B{"Confirmed unauthorised on-chain change,<br/>funds leaving contracts, key compromise,<br/>or active exploit?"}
+    B -- Yes --> P1["P1: page Security Lead + Contracts Lead,<br/>consider pause per PAUSE_OPERATIONS_GUIDE"]
+    B -- No --> C{"API/frontend fully down, at least 50% of users affected,<br/>at least $10k of trades at risk, or production data lost?"}
+    C -- Yes --> P1b["P1: page on-call + domain lead,<br/>appoint incident commander"]
+    C -- No --> D{"Core flow down for everyone, 10-50% of users affected,<br/>5xx rate above 5%, suspected integrity issue,<br/>or credible vulnerability report?"}
+    D -- Yes --> P2["P2: page on-call,<br/>notify domain lead"]
+    D -- No --> E{"Any user-visible impact,<br/>stale oracle, or small data inconsistency?"}
+    E -- Yes --> P3["P3: ticket, on-call works it<br/>in business hours"]
+    E -- No --> P4["P4: backlog ticket"]
+    P1 & P1b & P2 & P3 & P4 --> F["Post severity + triggering criterion<br/>in the incidents channel"]
+    F --> G{New impact data?}
+    G -- Yes --> A
+```
+
+Text version, for when the diagram does not render:
+
+1. Confirmed unauthorised on-chain change, funds leaving contracts, key compromise, or active exploit? → **P1** (security path).
+2. Full outage, ≥ 50% of users affected, ≥ $10k at risk, or production data lost? → **P1**.
+3. Core flow down, 10–50% of users affected, 5xx > 5%, suspected integrity issue, or credible vulnerability report? → **P2**.
+4. Any user-visible impact, a stale oracle, or a small data inconsistency? → **P3**.
+5. Otherwise → **P4**.
+
+---
+
+## Escalation Paths & Contacts
+
+Escalate on time, not on hope: if the threshold passes with no confirmed mitigation, escalate. You do not need permission.
+
+| Severity | Tier 1 (immediately) | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| **P1** | On-call engineer + domain lead (both paged) | Incident commander appointed at **0 min**; CTO informed at **15 min** | CTO + Security Lead actively engaged at **30 min** | Legal/Compliance at **60 min**, or immediately if funds or personal data are involved |
+| **P2** | On-call engineer (paged) | Domain lead at **1 h** | Engineering Manager at **2 h** | Legal/Compliance only if regulatory impact |
+| **P3** | On-call engineer (ticket) | Domain lead at **1 business day** | Engineering Manager if unresolved after **1 week** | — |
+| **P4** | Team backlog | — | — | — |
+
+**Domain lead by incident type** (full routing in [runbooks/escalation.md](runbooks/escalation.md)):
+
+| Incident type | Primary | Escalate to | Runbook |
+|---|---|---|---|
+| Contract exploit / suspicious mints | Security Lead + Contracts Lead | CTO → Legal/Compliance → Stellar Development Foundation | [contract-exploit.md](runbooks/contract-exploit.md), [PAUSE_OPERATIONS_GUIDE.md](PAUSE_OPERATIONS_GUIDE.md) |
+| Double counting | Contracts Lead | CTO + Registry Integrity → Legal → Verra / Gold Standard | [double-counting.md](runbooks/double-counting.md) |
+| Key compromise | Security Lead | CTO → Legal → SDF (admin key) / Pinata (IPFS key) | [key-compromise.md](runbooks/key-compromise.md) |
+| API / frontend outage | Backend Lead | Engineering Manager → CTO | [DEPLOYMENT_RUNBOOKS.md § Rollback](DEPLOYMENT_RUNBOOKS.md#rollback) |
+| Database | Backend Lead / Infrastructure | CTO → Legal (if data loss) | [database-corruption.md](runbooks/database-corruption.md) |
+| Oracle | Oracle Engineer | Backend Lead → CTO | [oracle-failure.md](runbooks/oracle-failure.md) |
+
+**Contact list** — the authoritative, maintained list of people is [runbooks/contacts.md](runbooks/contacts.md). Personal phone numbers stay in the secure vault, never in this repository.
+
+| Channel | Use |
+|---|---|
+| PagerDuty | All P1/P2 pages; the on-call schedule decides who is woken |
+| Slack `#incidents` | Declaration, severity changes, status updates (all severities) |
+| Slack `#critical-alerts` | Automated alerts |
+| Slack `#security-incidents` (private) | Any incident with a security component; never discuss exploit details in public channels |
+| `incident-response@` mailing list | Email fallback if Slack is unavailable |
+| `security@carbonledger.io` | External vulnerability reports (inbound) |
+| security@stellar.org | Soroban/Stellar protocol issues |
+| status.carbonledger.io | Customer-facing updates |
 
 ---
 
@@ -25,7 +130,7 @@
    Post to #incidents:
    🚨 INCIDENT DECLARED
    Service: [Component]
-   Severity: [Critical/High/Medium]
+   Severity: [P1/P2/P3/P4] — criterion: [which row of the severity table]
    Impact: [Users affected, features down]
    On-Call: [Name]
    Time: [Timestamp]
@@ -118,8 +223,8 @@
    ```
 
 2. **Schedule Post-Mortem**
-   - Within 24 hours for critical incidents
-   - Within 48 hours for high severity
+   - Within 24 hours for P1 incidents
+   - Within 48 hours for P2 incidents
    - Format: 1 hour meeting with engineering team
    - Output: Written RCA document
 
@@ -132,23 +237,7 @@
 
 ## Incident Categories & Response Times
 
-### Critical Incidents
-- **Definition:** Service completely down (API, database, auth)
-- **SLO:** Acknowledge within 5 min, mitigation within 15 min
-- **Response:** Page on-call + escalate to manager
-- **Communication:** Every 15 minutes until resolved
-
-### High Severity Incidents
-- **Definition:** Major feature unavailable, performance degraded > 50%
-- **SLO:** Acknowledge within 15 min, mitigation within 30 min
-- **Response:** Contact on-call team
-- **Communication:** Every 30 minutes
-
-### Medium Severity Incidents
-- **Definition:** Minor feature impact, degradation < 50%
-- **SLO:** Acknowledge within 1 hour
-- **Response:** Internal engineering team
-- **Communication:** Once resolved
+Superseded by [Severity Levels (P1–P4)](#severity-levels-p1p4). Older documents that say Critical, High or Medium mean P1, P2 and P3.
 
 ---
 
@@ -274,18 +363,32 @@ kubectl logs <ipfs-pod> | tail -50
 
 ## Escalation Matrix
 
-```
-Severity    │ 5 min           │ 15 min          │ 30 min        │ 60 min
-────────────┼─────────────────┼─────────────────┼───────────────┼─────────
-Critical    │ On-call Page    │ Escalate to     │ Manager       │ Director
-            │                 │ Tech Lead       │ Notified      │ Notified
-────────────┼─────────────────┼─────────────────┼───────────────┼─────────
-High        │ Alert sent      │ Team contacted  │ Manager opt   │ Escalate
-            │                 │                 │               │
-────────────┼─────────────────┼─────────────────┼───────────────┼─────────
-Medium      │ Logged          │ Team aware      │ Plan response │ Assign
-            │                 │                 │               │
-```
+See [Escalation Paths & Contacts](#escalation-paths--contacts).
+
+---
+
+## Tabletop Exercise
+
+These severity definitions must be checked in a tabletop exercise before they are treated as final, and again every 6 months or after any P1. Allow 60 minutes and 4–6 people, including at least two on-call engineers who did not write this document.
+
+**Format.** The facilitator reads each scenario aloud. Each participant writes down a severity and the escalation they would trigger **independently**, without discussing it. Then the group reveals its answers and discusses differences. If two people pick different severities, the definition is ambiguous: fix the table, not the people.
+
+| # | Scenario | Expected severity | Expected first escalation |
+|---|---|---|---|
+| 1 | Grafana shows 40 `SerialNumberConflict` errors in 10 minutes. No new mints succeeded. | P2 (suspected integrity) | On-call + Contracts Lead |
+| 2 | A researcher emails a working proof-of-concept that mints credits without the oracle. | P1 (reproducible exploit) | Security Lead + Contracts Lead paged; pause considered |
+| 3 | Certificate PDF generation queue is 3 hours behind; retirements themselves succeed. | P3 | On-call ticket |
+| 4 | Stellar RPC provider is down; all purchases and retirements fail; browsing works. Marketplace normally does $4k/hour. | P2 (core flow down for everyone); P1 after 2.5 h when > $10k blocked | On-call paged, Backend Lead at 1 h |
+| 5 | Nightly backup job failed twice in a row; production is healthy. | P2 (RPO at risk) | On-call paged |
+| 6 | Status page has a typo in the maintenance banner. | P4 | Backlog |
+| 7 | 12% of users get 500s on login after a deploy; rollback is available. | P2 | On-call paged, rollback per DEPLOYMENT_RUNBOOKS |
+| 8 | Admin secret key found in a public CI log. No suspicious transactions yet. | P1 (key compromise) | Security Lead paged immediately |
+
+**Record each run here** (and file the detailed notes alongside the post-mortems):
+
+| Date (UTC) | Facilitator | Participants (roles) | Scenarios where answers diverged | Changes made to this document |
+|---|---|---|---|---|
+| *not yet run* | | | | |
 
 ---
 
@@ -352,7 +455,7 @@ Medium      │ Logged          │ Team aware      │ Plan response │ Assign
 {
   "incident_id": "INC-2026-08-001",
   "service": "api",
-  "severity": "critical",
+  "severity": "P1",
   "detection_time": "2026-08-28T14:30:00Z",
   "mitigation_time": "2026-08-28T14:42:00Z",
   "resolution_time": "2026-08-28T15:15:00Z",
