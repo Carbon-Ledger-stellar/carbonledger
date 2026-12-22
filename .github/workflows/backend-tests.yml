@@ -61,6 +61,12 @@ jobs:
         working-directory: ./backend
         run: npm run migrate:lint
 
+      - name: Check Prisma migration drift
+        working-directory: ./backend
+        run: npm run migrate:drift
+        env:
+          SHADOW_DATABASE_URL: postgresql://testuser:testpass@localhost:5433/carbonledger_shadow?schema=public
+
       - name: Run Prisma migrations
         working-directory: ./backend
         run: npx prisma migrate deploy
