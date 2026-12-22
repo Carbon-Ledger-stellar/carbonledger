@@ -211,7 +211,7 @@ export default function TransactionStatusBanner({
             {isSpinning ? (
               <Spinner />
             ) : cfg.icon ? (
-              <StatusIcon kind={cfg.icon} size={16} />
+              <StatusIcon status={cfg.icon} size={16} />
             ) : null}
           </div>
 
@@ -406,9 +406,9 @@ export function TransactionStepProgress({ status }: StepProgressProps) {
                   }}
                 >
                   {isFailed && isCurrent ? (
-                    <StatusIcon kind="error" size={10} />
+                    <StatusIcon status="error" size={10} />
                   ) : isCompleted ? (
-                    <StatusIcon kind="success" size={10} />
+                    <StatusIcon status="success" size={10} />
                   ) : null}
                 </div>
                 <span

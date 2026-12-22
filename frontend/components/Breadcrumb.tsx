@@ -21,7 +21,17 @@ function formatSegment(segment: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-export default function Breadcrumb() {
+export interface BreadcrumbItem {
+  label: string;
+  href?: string;
+}
+
+interface BreadcrumbProps {
+  /** Explicit trail (after Home). When omitted, it is derived from the URL. */
+  items?: BreadcrumbItem[];
+}
+
+export default function Breadcrumb({ items }: BreadcrumbProps = {}) {
   const pathname = usePathname();
 
   if (!pathname) return null;
@@ -36,7 +46,11 @@ export default function Breadcrumb() {
   const segments = normalized.split('/').filter(Boolean);
   if (segments.length === 0) return null;
 
-  const crumbs = segments.map((segment, index) => {
+  const crumbs: { href?: string; label: string; isCurrent: boolean }[] = items
+    ? items
+        .filter((item) => item.href !== '/')
+        .map((item, index, all) => ({ ...item, isCurrent: index === all.length - 1 }))
+    : segments.map((segment, index) => {
     const href = '/' + segments.slice(0, index + 1).join('/');
     return {
       href,
@@ -54,13 +68,13 @@ export default function Breadcrumb() {
           </Link>
         </li>
         {crumbs.map((crumb) => (
-          <li key={crumb.href} className="flex items-center gap-2">
+          <li key={crumb.href ?? crumb.label} className="flex items-center gap-2">
             <span aria-hidden="true" className="text-gray-400">
               /
             </span>
-            {crumb.isCurrent ? (
+            {crumb.isCurrent || !crumb.href ? (
               <span
-                aria-current="page"
+                aria-current={crumb.isCurrent ? 'page' : undefined}
                 className="font-medium text-gray-900"
               >
                 {crumb.label}

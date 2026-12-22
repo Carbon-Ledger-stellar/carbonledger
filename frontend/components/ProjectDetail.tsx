@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { colors } from "../styles/design-system";
-import { Breadcrumb } from "./Breadcrumb";
+import Breadcrumb from "./Breadcrumb";
 import { EmptyState } from "./EmptyState";
 import type { CreditBatch } from "../lib/api";
 

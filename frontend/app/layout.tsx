@@ -1,6 +1,5 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { StyleRegistry } from '../lib/style-registry';
 import { ThemeProvider } from '../lib/theme-context';
 import Navbar from '../components/Navbar';
 import ServiceWorkerRegistration from '../components/ServiceWorkerRegistration';
@@ -97,25 +96,23 @@ export default async function RootLayout({
         />
       </head>
        <body>
-         <StyleRegistry>
-           <ErrorBoundary>
-             <LocaleProvider initialMessages={en}>
-               <a href="#main-content" className="skip-link">Skip to main content</a>
-               <ServiceWorkerRegistration />
-               <ThemeProvider>
-                 <AppProviders>
-                   <RealtimeNotificationProvider>
-                     <Navbar />
-                     {isPaused && <PauseBanner />}
-                     <main id="main-content">
-                       {children}
-                     </main>
-                   </RealtimeNotificationProvider>
-                 </AppProviders>
-               </ThemeProvider>
-             </LocaleProvider>
-           </ErrorBoundary>
-         </StyleRegistry>
+         <ErrorBoundary>
+           <LocaleProvider initialMessages={en}>
+             <a href="#main-content" className="skip-link">Skip to main content</a>
+             <ServiceWorkerRegistration />
+             <ThemeProvider>
+               <AppProviders>
+                 <RealtimeNotificationProvider>
+                   <Navbar />
+                   {isPaused && <PauseBanner />}
+                   <main id="main-content">
+                     {children}
+                   </main>
+                 </RealtimeNotificationProvider>
+               </AppProviders>
+             </ThemeProvider>
+           </LocaleProvider>
+         </ErrorBoundary>
        </body>
     </html>
   );

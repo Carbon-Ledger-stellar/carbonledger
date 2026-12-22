@@ -109,7 +109,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
         }}
       >
         <span aria-hidden="true" style={{ flexShrink: 0, display: "inline-flex" }}>
-          <StatusIcon type={cfg.iconType} size={18} />
+          <StatusIcon status={cfg.iconType} size={18} />
         </span>
         <div style={{ flex: 1 }}>
           <p style={{ fontWeight: 700, fontSize: "0.875rem", color: cfg.titleColor, margin: 0 }}>

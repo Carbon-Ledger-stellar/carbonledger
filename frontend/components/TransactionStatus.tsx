@@ -2,7 +2,7 @@
 
 import { colors } from "../styles/design-system";
 import { getCarbonErrorMessage } from "../lib/carbon-errors";
-import StatusIcon, { type StatusIconVariant } from "./StatusIcon";
+import StatusIcon, { type StatusIconStatus } from "./StatusIcon";
 
 export type TxStatus =
   | "building"
@@ -26,7 +26,7 @@ interface Props {
 const STELLAR_EXPERT_NETWORK =
   process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet";
 
-const config: Record<TxStatus, { icon: StatusIconVariant; label: string; bg: string; text: string; border: string; spin?: boolean }> = {
+const config: Record<TxStatus, { icon: StatusIconStatus; label: string; bg: string; text: string; border: string; spin?: boolean }> = {
   building:   { icon: "info",    label: "Building transaction…",  bg: "#f8fafc", text: "#475569", border: "#cbd5e1", spin: true },
   signing:    { icon: "info",    label: "Waiting for signature…", bg: "#fff7ed", text: "#c2410c", border: "#fdba74", spin: true },
   submitting: { icon: "info",    label: "Submitting to network…", bg: "#f0f9ff", text: "#0369a1", border: "#7dd3fc", spin: true },
@@ -84,7 +84,7 @@ export default function TransactionStatus({ status, txHash, message, pollProgres
           aria-label={cfg.spin ? "Loading..." : undefined}
           aria-hidden={cfg.spin ? undefined : "true"}
         >
-          <StatusIcon variant={cfg.icon} size={22} color={cfg.text} />
+          <StatusIcon status={cfg.icon} size={22} style={{ color: cfg.text }} />
         </span>
         <div
           role={status === "failed" ? "alert" : "status"}
