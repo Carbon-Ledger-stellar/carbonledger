@@ -123,12 +123,31 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
   const searchParams = useSearchParams();
   const [localSearch, setLocalSearch] = useState(filters.search);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
+  // Typed initialisers avoid Babel JSX ambiguity with union-type generics
+  const debounceRef = useRef(null as ReturnType<typeof setTimeout> | null);
+  const modalRef = useRef(null as HTMLDivElement | null);
 
   const activeCount = Object.entries(filters).filter(([k, v]) => k !== "search" && v !== "").length;
 
-  const filterDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const filterDebounceRef = useRef(null as ReturnType<typeof setTimeout> | null);
+
+  // #1764 — Build the announcement text for the ARIA live region.
+  // Format: "20 results filtered by Project Type: Forestry"
+  // Falls back to "N listing(s) found" when no named filter is active.
+  const liveAnnouncement = useCallback((): string | null => {
+    if (resultCount === undefined) return null;
+    const count = resultCount;
+
+    // Find the first named filter that is active (priority order)
+    if (filters.projectType) return `${count} result${count !== 1 ? "s" : ""} filtered by Project Type: ${filters.projectType}`;
+    if (filters.methodology) return `${count} result${count !== 1 ? "s" : ""} filtered by Methodology: ${filters.methodology}`;
+    if (filters.country) return `${count} result${count !== 1 ? "s" : ""} filtered by Country: ${filters.country}`;
+    if (filters.vintageYear) return `${count} result${count !== 1 ? "s" : ""} filtered by Vintage Year: ${filters.vintageYear}`;
+    if (filters.availableOnly === "true") return `${count} result${count !== 1 ? "s" : ""} filtered by Available Now`;
+    return count === 1
+      ? t("resultsFoundSingular", { count })
+      : t("resultsFoundPlural", { count });
+  }, [resultCount, filters.projectType, filters.methodology, filters.country, filters.vintageYear, filters.availableOnly, t]);
 
   const handleFilterChange = useCallback((key: keyof FilterState, value: string) => {
     const newFilters = { ...filters, [key]: value };
@@ -215,16 +234,26 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
 
   return (
     <>
-      {/* Announces result-count updates to screen reader users (WCAG 2.1 AA) */}
+      {/* #1764 — visually hidden polite live region for filter result announcements.
+          Announces e.g. "20 results filtered by Project Type: Forestry" or
+          "24 listings found". Omitted entirely when resultCount is not provided. */}
       {resultCount !== undefined && (
         <div
           aria-live="polite"
           aria-atomic="true"
-          style={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}
+          style={{
+            position: "absolute",
+            width: "1px",
+            height: "1px",
+            padding: 0,
+            margin: "-1px",
+            overflow: "hidden",
+            clip: "rect(0,0,0,0)",
+            whiteSpace: "nowrap",
+            border: 0,
+          }}
         >
-          {resultCount === 1
-            ? t("resultsFoundSingular", { count: resultCount })
-            : t("resultsFoundPlural", { count: resultCount })}
+          {liveAnnouncement()}
         </div>
       )}
 
@@ -281,7 +310,11 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
           )}
         </button>
         {activeCount > 0 && (
-          <button onClick={handleClear} style={{ fontSize: "0.8rem", color: colors.neutral[500], background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+          <button
+            onClick={handleClear}
+            aria-label={t("clearAllFilters")}
+            style={{ fontSize: "0.8rem", color: colors.neutral[500], background: "none", border: "none", cursor: "pointer", padding: 0 }}
+          >
             {t("clear")}
           </button>
         )}
