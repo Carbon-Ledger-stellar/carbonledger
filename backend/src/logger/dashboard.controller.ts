@@ -1,7 +1,7 @@
 import { Controller, Get } from "@nestjs/common";
 import { MonitoringService, DashboardMetrics } from "./monitoring.service";
 
-@Controller("api/v1/observability")
+@Controller("observability")
 export class DashboardController {
   constructor(private readonly monitoring: MonitoringService) {}
 

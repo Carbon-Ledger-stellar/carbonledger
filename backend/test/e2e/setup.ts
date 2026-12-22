@@ -58,6 +58,8 @@ export async function setupE2ETest(): Promise<E2ETestModule> {
 export async function clearTestDatabase(prisma: PrismaService): Promise<void> {
   // Note: Order matters due to foreign key constraints
   const tables = [
+    'ZkRetirementProof',
+    'RetirementCertificate',
     'VerificationEmail',
     'NotificationPreference',
     'RetirementRecord',
@@ -66,6 +68,7 @@ export async function clearTestDatabase(prisma: PrismaService): Promise<void> {
     'MarketListing',
     'PriceApproval',
     'OracleJob',
+    'OracleSyncState',
     'WebhookDelivery',
     'VerifierApplication',
     'IdempotencyRecord',
@@ -75,12 +78,23 @@ export async function clearTestDatabase(prisma: PrismaService): Promise<void> {
 
   for (const table of tables) {
     try {
-      await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" CASCADE;`);
+      await prisma.$executeRawUnsafe(
+        `TRUNCATE TABLE "${table}" RESTART IDENTITY CASCADE;`,
+      );
     } catch (error) {
       // Table might not exist in test env
       console.warn(`Could not truncate ${table}:`, error);
     }
   }
+}
+
+/**
+ * Fixture helper: wipe the database and re-apply the standard seed fixtures.
+ * Call from `beforeEach` so every test starts from an identical state.
+ */
+export async function resetE2EDatabase(prisma: PrismaService): Promise<void> {
+  await clearTestDatabase(prisma);
+  await seedFixtures(prisma);
 }
 
 /**

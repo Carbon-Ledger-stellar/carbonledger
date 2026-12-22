@@ -72,20 +72,39 @@ function setupMockData(mockProvider: MockBlockchainProvider) {
   mockProvider.setContractData(contractId, 'retirement_RET001', retirementData);
 }
 
+/**
+ * Tables truncated between tests. Order is irrelevant because TRUNCATE ... CASCADE
+ * resolves foreign keys, but the list is kept explicit so new models are easy to add.
+ */
+export const TEST_DATABASE_TABLES = [
+  'ZkRetirementProof',
+  'RetirementCertificate',
+  'RetirementRecord',
+  'MonitoringData',
+  'MarketListing',
+  'CreditBatch',
+  'CarbonProject',
+  'OracleJob',
+  'OracleSyncState',
+  'IdempotencyRecord',
+  'User',
+];
+
+/**
+ * Truncate every test table in a single statement so the database is left in a
+ * known-empty state regardless of the order tests run in.
+ */
+export async function truncateTestTables(prisma: PrismaService): Promise<void> {
+  const quoted = TEST_DATABASE_TABLES.map((table) => `"${table}"`).join(', ');
+  await prisma.$executeRawUnsafe(
+    `TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE;`,
+  );
+}
+
 export async function cleanDatabase(app: INestApplication) {
   const prisma = app.get(PrismaService);
 
-  // Clean tables in correct order to respect foreign key constraints
-  await prisma.monitoringData.deleteMany();
-  await prisma.oracleJob.deleteMany();
-  await prisma.oracleUpdate.deleteMany();
-  await prisma.marketListing.deleteMany();
-  await prisma.retirementRecord.deleteMany();
-  await prisma.idempotencyRecord.deleteMany();
-  await prisma.creditBatch.deleteMany();
-  await prisma.carbonProject.deleteMany();
-  await prisma.job.deleteMany();
-  await prisma.user.deleteMany();
+  await truncateTestTables(prisma);
 
   // Reset the mock provider state
   try {
@@ -95,6 +114,15 @@ export async function cleanDatabase(app: INestApplication) {
   } catch {
     // Ignore if mock provider not available
   }
+}
+
+/**
+ * Fixture helper: wipe the database and re-apply the standard seed data.
+ * Call this from `beforeEach` so every test starts from an identical state.
+ */
+export async function resetTestDatabase(app: INestApplication) {
+  await cleanDatabase(app);
+  await seedTestData(app);
 }
 
 export async function seedTestData(app: INestApplication) {

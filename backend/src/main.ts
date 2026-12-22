@@ -7,6 +7,7 @@ import { AppLogger } from './logger/app-logger';
 import { validateEnv } from './env.validation';
 import * as express from 'express';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { StellarNetworkService } from './common/stellar-network.service';
 import { contractCallsRegistry, poolMetricsRegistry, rateLimitMetricsRegistry } from './common/metrics.registry';
@@ -114,6 +115,21 @@ async function bootstrap() {
   // Includes: timestamp, method, path, status code, duration, user ID (when authenticated), errors
   const requestLoggingMiddleware = new RequestLoggingMiddleware();
   app.use((req: any, res: any, next: any) => requestLoggingMiddleware.use(req, res, next));
+
+  // #1684: Response compression — gzip responses larger than 1 kB.
+  // The default filter skips already-compressed content types (images, archives, etc.).
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req: any, res: any) => {
+        const type = String(res.getHeader('Content-Type') ?? '');
+        if (/^(image\/(jpeg|png|gif|webp|avif)|application\/(zip|gzip|pdf|octet-stream))/.test(type)) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    }),
+  );
 
   const bodyLimit = process.env.BODY_SIZE_LIMIT ?? '10kb';
   app.use(express.json({ limit: bodyLimit }));

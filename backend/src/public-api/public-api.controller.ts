@@ -20,7 +20,7 @@ import { CreateApiKeyDto } from './public-api.dto';
  * Rate limit: enforced per API key via ApiKeyThrottlerGuard, with limits
  * configurable per key tier (default/basic/premium).
  */
-@Controller('v1')
+@Controller('public')
 @UseGuards(ApiKeyGuard)
 @Throttle({ default: { ttl: 86_400_000, limit: 1000 } })
 export class PublicApiController {
@@ -58,7 +58,7 @@ export class PublicApiController {
 }
 
 /** Separate controller for API key provisioning — no auth guard needed here. */
-@Controller('v1/api-keys')
+@Controller('public/api-keys')
 export class ApiKeyProvisionController {
   constructor(private readonly publicApiService: PublicApiService) {}
 
