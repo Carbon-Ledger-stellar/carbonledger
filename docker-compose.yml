@@ -243,7 +243,7 @@ services:
     environment:
       DATABASE_URL:      postgresql://carbonledger:${POSTGRES_PASSWORD:-changeme}@pgbouncer:5432/carbonledger
       JWT_SECRET:        ${JWT_SECRET}
-      JWT_EXPIRY:        7d
+      JWT_EXPIRY:        15m
       REDIS_URL:         redis://redis:6379
       STELLAR_NETWORK:   ${STELLAR_NETWORK:-testnet}
       STELLAR_RPC_URL:   ${STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}

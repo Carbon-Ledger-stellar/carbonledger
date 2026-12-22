@@ -19,8 +19,12 @@ import { Public } from './decorators';
 
 export const REFRESH_COOKIE = 'refresh_token';
 
-/** 30 days — matches the TokenFamilyService hard TTL. */
-const REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * 7 days — matches the TokenFamilyService idle TTL, i.e. the lifetime of a
+ * single refresh token. The cookie is re-issued on every rotation, so an
+ * active session keeps sliding forward (up to the 30-day family hard cap).
+ */
+export const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Must match how this controller is actually mounted: main.ts sets

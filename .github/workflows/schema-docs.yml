@@ -1,0 +1,30 @@
+name: Database Schema Docs Drift Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/scripts/generate_schema_docs.py'
+      - 'docs/DATABASE_SCHEMA.md'
+      - '.github/workflows/schema-docs.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  schema-docs-drift:
+    name: docs/DATABASE_SCHEMA.md matches the Prisma schema and migrations
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compare schema doc against prisma/schema.prisma and migrations
+        run: python3 backend/scripts/generate_schema_docs.py --check

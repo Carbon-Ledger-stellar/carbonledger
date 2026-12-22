@@ -17,6 +17,7 @@ import {
 } from './quota.config';
 import { QuotaStore } from './quota.store';
 import { AdaptiveLoadMonitor } from './adaptive-load.monitor';
+import { isGraphqlSubscription } from '../common/graphql-subscription.util';
 
 /**
  * Decorator that overrides the bucket name for a specific route.
@@ -83,6 +84,9 @@ export class RoleLimitGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
+    // GraphQL subscriptions have no HTTP request to rate-limit.
+    if (isGraphqlSubscription(context)) return true;
+
     const handler = context.getHandler();
 
     // ── Skip throttle opt-out ─────────────────────────────────────────────────

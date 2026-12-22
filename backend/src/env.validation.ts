@@ -27,7 +27,7 @@ const REQUIRED: string[] = [
  * DB_POOL_MAX              = '10'
  * DB_POOL_TIMEOUT_MS       = '10000'
  * DB_CONNECT_TIMEOUT_S     = '10'
- * JWT_EXPIRY               = '7d'
+ * JWT_EXPIRY               = '15m'  (hard-capped at 15m in AuthService)
  */
 
 export function validateEnv(): void {
