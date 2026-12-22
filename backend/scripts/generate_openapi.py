@@ -288,7 +288,127 @@ EXAMPLE_SCHEMAS = {
     },
     "CreateListingDto": {"batchId": "batch_abc", "pricePerCredit": "12.50", "amount": 10},
     "PurchaseDto": {"listingId": "listing_xyz", "amount": 2},
+    "LoginDto": {
+        "publicKey": "GABCD1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEF",
+        "signature": "3f9c1a7b5e2d4c6f8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f",
+    },
+    "UpdateProjectStatusDto": {"status": "verified"},
+    "EnqueueJobDto": {
+        "queue": "certificates",
+        "name": "generate-certificate",
+        "data": {"retirementId": "ret_1234567890"},
+    },
 }
+
+# Example response bodies keyed by schema name. Used for every response body
+# that references a component schema so Swagger UI "Try it out" shows realistic
+# payloads.
+EXAMPLE_RESPONSES = {
+    "Ok": {"success": True},
+    "Error": {"error": {"code": 1, "name": "ProjectNotFound", "message": "Project does not exist"}},
+    "HealthStatus": {
+        "status": "ok",
+        "checks": {"database": "ok", "redis": "ok", "stellar": "ok"},
+        "timestamp": "2026-01-15T12:00:00.000Z",
+    },
+    "Pagination": {
+        "items": [
+            {
+                "id": "3f1c2b4a-5d6e-4f7a-8b9c-0d1e2f3a4b5c",
+                "projectId": "proj_amazon_basin_042",
+                "name": "Amazon Basin Reforestation",
+                "country": "Brazil",
+                "methodology": "VM0015",
+                "status": "verified",
+            }
+        ],
+        "total": 1,
+        "page": 1,
+        "limit": 20,
+    },
+    "Project": {
+        "id": "3f1c2b4a-5d6e-4f7a-8b9c-0d1e2f3a4b5c",
+        "projectId": "proj_amazon_basin_042",
+        "name": "Amazon Basin Reforestation",
+        "country": "Brazil",
+        "methodology": "VM0015",
+        "methodologyScore": 87.5,
+        "projectType": "afforestation",
+        "vintageYear": 2024,
+        "status": "verified",
+        "metadataCid": "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+        "createdAt": "2026-01-15T12:00:00.000Z",
+    },
+    "CreditBatch": {
+        "id": "7a2d4c6e-8f10-4b12-9c34-5d6e7f8a9b0c",
+        "batchId": "batch_kenya_reforest_2024_01",
+        "serialNumber": "CL-KE-2024-000001",
+        "projectId": "proj_amazon_basin_042",
+        "amount": "1000.00",
+        "status": "minted",
+        "createdAt": "2026-01-15T12:00:00.000Z",
+    },
+    "RetirementRecord": {
+        "id": "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e",
+        "retirementId": "ret_1234567890",
+        "batchId": "batch_kenya_reforest_2024_01",
+        "amount": "125.50",
+        "beneficiary": "Acme Global Corporation",
+        "status": "completed",
+        "certificateCid": "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+        "createdAt": "2026-01-15T12:00:00.000Z",
+    },
+    "ApiKey": {
+        "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+        "name": "Acme ESG Platform",
+        "prefix": "cl_a1b2c3",
+        "createdAt": "2026-01-15T12:00:00.000Z",
+    },
+}
+
+
+def example_for_schema(schema_name):
+    """Return a realistic example payload for a component schema, or None."""
+    if schema_name in EXAMPLE_RESPONSES:
+        return EXAMPLE_RESPONSES[schema_name]
+    if schema_name in EXAMPLE_SCHEMAS:
+        return EXAMPLE_SCHEMAS[schema_name]
+    return None
+
+
+def with_example(content, schema_name):
+    """Attach an example to a media-type object when one is known."""
+    example = example_for_schema(schema_name)
+    if example is not None and "example" not in content:
+        content["example"] = example
+    return content
+
+
+def _schema_name_from_ref(schema):
+    ref = schema.get("$ref") if isinstance(schema, dict) else None
+    if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+        return ref.rsplit("/", 1)[-1]
+    return None
+
+
+def attach_examples(doc):
+    """Ensure every request and response body carries an example payload."""
+    for path_item in doc.get("paths", {}).values():
+        for method, op_obj in path_item.items():
+            if method not in ("get", "post", "put", "patch", "delete", "head", "options"):
+                continue
+            rb = op_obj.get("requestBody")
+            if rb:
+                for media in rb.get("content", {}).values():
+                    name = _schema_name_from_ref(media.get("schema"))
+                    if name:
+                        with_example(media, name)
+            for response in op_obj.get("responses", {}).values():
+                for media in response.get("content", {}).values():
+                    name = _schema_name_from_ref(media.get("schema"))
+                    if name:
+                        with_example(media, name)
+    return doc
 
 
 def ids(names):
@@ -562,12 +682,13 @@ def build_postman(doc):
             body = None
             rb = op_obj.get("requestBody")
             if rb:
+                media = rb.get("content", {}).get("application/json", {})
+                example = media.get("example")
+                if example is None:
+                    example = example_for_schema(_schema_name_from_ref(media.get("schema"))) or {}
                 body = {
                     "mode": "raw",
-                    "raw": json.dumps(
-                        rb.get("content", {}).get("application/json", {}).get("example", {}),
-                        indent=2,
-                    ) or "{}",
+                    "raw": json.dumps(example, indent=2),
                     "options": {"raw": {"language": "json"}},
                 }
             full = postman_url(path, base)
@@ -604,6 +725,7 @@ def build_postman(doc):
 
 
 def main():
+    attach_examples(DOC)
     here = os.path.dirname(os.path.abspath(__file__))
     backend = os.path.dirname(here)
     docs_dir = os.path.join(backend, "docs")

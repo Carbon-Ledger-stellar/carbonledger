@@ -123,6 +123,159 @@ cd contracts && cargo build --target wasm32-unknown-unknown --release && cd ..
 
 ---
 
+## 🧪 Running Tests Locally
+
+The repository has three test layers: **unit** (Jest), **integration** (Jest + real
+PostgreSQL/Redis via Docker Compose), and **e2e** (Playwright for the frontend,
+Jest e2e for the backend). Run them in that order — unit tests are fast and need
+no infrastructure.
+
+### 1. Unit Tests (Jest)
+
+```bash
+# Backend unit tests (with coverage)
+cd backend
+npm run test
+
+# Watch mode while developing
+npm run test:watch
+
+# Frontend unit tests
+cd ../frontend
+npm run test
+```
+
+Expected output (backend):
+
+```
+PASS  src/projects/projects.service.spec.ts
+PASS  src/credits/credits.service.spec.ts
+...
+Test Suites: 42 passed, 42 total
+Tests:       318 passed, 318 total
+Snapshots:   0 total
+Time:        12.481 s
+Ran all match patterns.
+```
+
+Expected output (frontend):
+
+```
+PASS  components/__tests__/WalletButton.test.tsx
+Test Suites: 18 passed, 18 total
+Tests:       96 passed, 96 total
+```
+
+Contract tests are Rust-based and run without any services:
+
+```bash
+cd contracts && cargo test
+# test result: ok. 24 passed; 0 failed; 0 ignored
+```
+
+### 2. Integration Tests (Docker Compose)
+
+Integration tests hit a real PostgreSQL and Redis instance. Start the
+infrastructure with Docker Compose first:
+
+```bash
+# From the repository root — starts postgres (5433) and redis (6379)
+docker compose up -d postgres redis-primary
+
+# Wait for both to report healthy
+docker compose ps
+```
+
+Then point the backend at the integration database and run the suite:
+
+```bash
+cd backend
+
+export DATABASE_URL="postgresql://carbonledger:changeme@localhost:5433/carbonledger_integration"
+export JWT_SECRET="integration-test-jwt-secret"
+export NODE_ENV=test
+export REDIS_HOST=localhost
+export REDIS_PORT=6379
+
+npx prisma generate
+npx prisma migrate deploy
+npm run test:integration
+```
+
+Expected output:
+
+```
+PASS  test/projects.integration-spec.ts (6.412 s)
+PASS  test/credits.integration-spec.ts (4.108 s)
+...
+Test Suites: 9 passed, 9 total
+Tests:       74 passed, 74 total
+Time:        38.902 s
+```
+
+Tear the services down when you are done:
+
+```bash
+docker compose down
+```
+
+> If port 5433 or 6379 is already in use, stop the conflicting service or override
+> the ports in `docker-compose.yml` and update `DATABASE_URL` / `REDIS_PORT`.
+
+### 3. E2E Tests (Playwright)
+
+Frontend e2e tests are driven by Playwright and expect the app on
+`http://localhost:3000` (override with `NEXT_PUBLIC_APP_URL`).
+
+```bash
+# One-time: install browsers
+cd frontend
+npx playwright install --with-deps chromium
+
+# Start the app in another terminal
+npm run dev
+
+# Run the e2e suite
+npm run test:e2e
+
+# Useful variants
+npx playwright test --ui                       # interactive UI mode
+npx playwright test --headed                   # watch the browser
+npx playwright test tests/e2e/wallet-compatibility.spec.ts
+npx playwright test --project=chromium
+```
+
+Expected output:
+
+```
+Running 34 tests using 6 workers
+  34 passed (48.2s)
+
+To open last HTML report run:
+  npx playwright show-report
+```
+
+Reports are written to `frontend/playwright-report/` (HTML) and
+`frontend/test-results/` (JSON + JUnit + screenshots/videos on failure).
+
+Backend e2e tests use Jest with a dedicated config and the same Docker Compose
+services as the integration suite:
+
+```bash
+cd backend
+npm run test:e2e
+# Test Suites: 5 passed, 5 total
+# Tests:       31 passed, 31 total
+```
+
+### Run Everything At Once
+
+```bash
+./scripts/test-all.sh
+```
+
+---
+
 ## 🎯 Success Criteria
 
 You're ready to contribute when:
@@ -146,6 +299,15 @@ You're ready to contribute when:
 
 # Run all tests
 ./scripts/test-all.sh
+
+# Unit tests only
+cd backend && npm run test
+
+# Integration tests (needs `docker compose up -d postgres redis-primary`)
+cd backend && npm run test:integration
+
+# Frontend e2e tests (needs `npm run dev` running)
+cd frontend && npm run test:e2e
 
 # Start backend
 cd backend && npm run start:dev

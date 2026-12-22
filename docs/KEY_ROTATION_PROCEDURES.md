@@ -240,6 +240,106 @@ the first rotation, the real password lives in Secrets Manager, not
 in Terraform state or tfvars. This is expected AWS behavior for RDS
 rotation and doesn't require any Terraform changes to accommodate.
 
+## JWT Signing Key Rotation Runbook (Zero Downtime)
+
+This is the operator-facing runbook for rotating the JWT signing secret
+without invalidating active sessions. It relies on the dual-key
+(`current` / `previous`) document described above, so **no maintenance
+window is required** for the normal path.
+
+### Strategy: dual-key overlap
+
+The secret document holds two keys at once:
+
+```json
+{ "current": "<signs new tokens>", "previous": "<verifies old tokens>", "previous_expires_at": "<ISO-8601>" }
+```
+
+- `current` signs every newly issued access token.
+- `previous` is still accepted for verification until `previous_expires_at`
+  (default 15 minutes, `OVERLAP_SECONDS` in
+  `lambda/rotate_jwt_secret/handler.py`).
+- `SecretsRefreshService.getJwtVerificationSecrets()` returns
+  `[current, previous]` while the overlap window is open, and `[current]`
+  afterwards. Both `JWTRotationStrategy` and `JWTStrategy` verify against
+  that list, so a token signed a second before rotation still validates.
+
+### Step 1 — Add the new key (createSecret / setSecret)
+
+Trigger a rotation; the Lambda generates the new key and moves the
+outgoing one to `previous`:
+
+```bash
+aws secretsmanager rotate-secret \
+  --secret-id "$JWT_SECRET_ARN" \
+  --rotation-lambda-arn "$ROTATE_JWT_LAMBDA_ARN"
+```
+
+Or wait for the 30-day scheduled rotation. Nothing is restarted: the
+Lambda's `finishSecret` step sends `SIGHUP` to the backend, and the
+5-minute poll in `SecretsRefreshService` is the fallback if the signal is
+missed.
+
+### Step 2 — Gradual rollout
+
+1. Confirm every instance has picked up the new document — check the
+   backend logs for the `SecretsRefreshService` refresh line, or force it
+   per instance with `kill -HUP <pid>` /
+   `systemctl kill -s HUP carbonledger-backend`.
+2. Verify the overlap is live: a token minted before the rotation must
+   still authenticate, and a token minted after it must carry the new
+   signature. `scripts/test-key-rotation-staging.sh`
+   (`test_secrets_manager_rotation()`) does exactly this probe and runs
+   nightly via `.github/workflows/key-rotation-test.yml`.
+3. Watch 401 rates on authenticated endpoints for the length of the
+   overlap window. A spike means an instance is still holding the old
+   document — `SIGHUP` it rather than restarting the fleet.
+
+### Step 3 — Remove the old key
+
+No action is needed: once `previous_expires_at` passes,
+`getJwtVerificationSecrets()` stops returning `previous` and the old key
+is dead. To retire it early, rewrite the secret document with
+`previous: ""` and `previous_expires_at: ""` and `SIGHUP` the instances —
+but only after the overlap window has elapsed, otherwise tokens issued
+just before rotation are rejected.
+
+### Session impact for users
+
+- **Access tokens** (default `JWT_EXPIRY=15m`) issued before the rotation
+  keep working for the remainder of the 15-minute overlap. Users are not
+  logged out and do not need to re-authenticate.
+- **Refresh tokens** are unaffected by the signing-key rotation: they are
+  validated against the token-family store, not the JWT secret, so
+  sessions continue to renew normally.
+- A user is only signed out if their access token is older than the
+  overlap window *and* they have not refreshed — which is the same
+  behaviour as any normal token expiry, not a rotation side effect.
+- If the overlap is shortened below the access-token lifetime, users with
+  in-flight requests at the moment of rotation will see a single 401 and
+  be transparently refreshed by the client.
+
+### Maintenance window requirements
+
+- **None** for the standard rotation. The dual-key overlap plus
+  `SIGHUP`/poll refresh means no restart and no downtime.
+- A maintenance window is only required if you deliberately bypass the
+  dual-key path — for example rotating `JWT_SECRET` by hand in an
+  environment that still uses the legacy env-var pair, or shortening
+  `OVERLAP_SECONDS` to zero. In that case every active session is
+  invalidated at once and users must log in again; schedule it for a
+  low-traffic period and announce it.
+- Rotating the Postgres password or Redis AUTH token alongside the JWT
+  secret does not change this: those also refresh without a restart.
+
+### Rollback
+
+If verification fails mid-rotation, restore the prior secret document
+(`current` = old key, `previous` = "", `previous_expires_at` = "") in
+Secrets Manager and `SIGHUP` the instances. Tokens signed with the new
+key during the failed attempt are invalidated, so treat it as a forced
+re-login for those users and file an incident.
+
 ## Security Considerations
 
 ### Key Storage
