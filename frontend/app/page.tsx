@@ -145,10 +145,12 @@ export default function HomePage() {
       </div>
 
       <style>{`
-        @media (max-width: 767px) {
+        @media (max-width: 1023px) {
           .stats-grid {
             grid-template-columns: repeat(2, 1fr) !important;
           }
+        }
+        @media (max-width: 767px) {
           .hero-cta a {
             width: 100%;
             text-align: center;

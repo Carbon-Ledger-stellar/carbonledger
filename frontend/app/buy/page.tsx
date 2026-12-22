@@ -6,7 +6,13 @@ import { useTranslations } from "next-intl";
 import { useListing, purchaseCredits, useMarketplacePauseState } from "../../lib/api";
 import { useBuyButton } from "../../lib/useBuyButton";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import { formatTonnes, calculateCreditCost, formatUSDC } from "../../lib/carbon-utils";
+import {
+  formatTonnes,
+  calculateCreditCost,
+  formatUSDC,
+  formatAmountInput,
+  parseAmountInput,
+} from "../../lib/carbon-utils";
 import { useLocaleFormatters } from "../../lib/i18n/format";
 import { getContractErrorMessage, getActionablePurchaseError } from "../../lib/wallet-errors";
 import { colors } from "../../styles/design-system";
@@ -18,7 +24,6 @@ import Toast, { useToast } from "../../components/Toast";
 import { useWalletStatus } from "../../hooks/useWalletStatus";
 import WalletPrompt from "../../components/WalletPrompt";
 import WalletRequiredNotice from "../../components/WalletRequiredNotice";
-import PurchaseConfirmation from "../../components/PurchaseConfirmation";
 import { simulatePurchasePreview } from "../../lib/soroban";
 import { usePauseWebSocket } from "../../lib/realtime/usePauseWebSocket";
 import PausedOperationButton from "../../components/PausedOperationButton";
@@ -33,17 +38,14 @@ function BuyPageContent() {
 
   const { data: listing } = useListing(listingId);
   const [amount, setAmount] = useState(1);
+  // #1745 — raw text while the amount input is focused; formatted on blur.
+  const [amountInput, setAmountInput] = useState("1");
+  const [amountFocused, setAmountFocused] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [txStatus, setTxStatus] = useState(null as TxStatus | null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [retireAfter, setRetireAfter] = useState(false);
   const [purchaseError, setPurchaseError] = useState<{ message: string; nextStep: string } | null>(null);
-  const [purchaseSuccess, setPurchaseSuccess] = useState<{
-    projectName: string;
-    tonnes: number;
-    usdcTotal: bigint;
-    txHash: string;
-  } | null>(null);
 
   // Pause state — Issue #1254
   const { pauseState: pollingPauseState } = useMarketplacePauseState();
@@ -144,7 +146,6 @@ function BuyPageContent() {
     if (!walletKey || !listing) return;
     setConfirming(true);
     setPurchaseError(null);
-    setPurchaseSuccess(null);
     let succeeded = false;
     await runBuy(async () => {
       setTxStatus("building");
@@ -329,37 +330,67 @@ function BuyPageContent() {
                   >
                     {t("amountLabel")}
                   </label>
-                  <input
-                    id="buy-amount"
-                    type="number"
-                    inputMode="decimal"
-                    min={0.01}
-                    max={listing.amountAvailable}
-                    step={0.01}
-                    value={amount}
-                    onChange={(e) => {
-                      const v = parseFloat(
-                        parseFloat(e.target.value).toFixed(2),
-                      );
-                      setAmount(
-                        Math.max(
-                          0.01,
-                          Math.min(listing.amountAvailable, v || 0.01),
-                        ),
-                      );
-                    }}
+                  <div
                     style={{
-                      width: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
                       border: `1px solid ${colors.neutral[300]}`,
                       borderRadius: "0.5rem",
-                      padding: "0.75rem 1rem",
-                      fontSize: "1.25rem",
-                      fontWeight: 700,
-                      color: colors.neutral[900],
-                      boxSizing: "border-box",
+                      padding: "0 1rem",
                       minHeight: "48px",
+                      boxSizing: "border-box",
                     }}
-                  />
+                  >
+                    <input
+                      id="buy-amount"
+                      type="text"
+                      inputMode="decimal"
+                      value={amountFocused ? amountInput : formatAmountInput(amount)}
+                      onFocus={() => {
+                        setAmountFocused(true);
+                        setAmountInput(String(amount));
+                      }}
+                      onChange={(e) => {
+                        setAmountInput(e.target.value);
+                        const v = parseAmountInput(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setAmount(
+                            Math.max(
+                              0.01,
+                              Math.min(listing.amountAvailable, v),
+                            ),
+                          );
+                        }
+                      }}
+                      onBlur={() => {
+                        setAmountFocused(false);
+                        setAmountInput(String(amount));
+                      }}
+                      style={{
+                        flex: 1,
+                        border: "none",
+                        outline: "none",
+                        padding: "0.75rem 0",
+                        fontSize: "1.25rem",
+                        fontWeight: 700,
+                        color: colors.neutral[900],
+                        background: "transparent",
+                        minWidth: 0,
+                      }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        fontSize: "0.875rem",
+                        fontWeight: 600,
+                        color: colors.neutral[500],
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      tCO₂e
+                    </span>
+                  </div>
                   {/* #1596 — live total updates on every keystroke, units explicit */}
                   <div
                     style={{
@@ -558,19 +589,24 @@ function BuyPageContent() {
               </div>
             )}
 
-            {/* ── Purchase confirmation summary (shown after success) ─────── */}
+            {/* ── Single consolidated success confirmation (issue #1748) ─────
+                The flow previously rendered five overlapping confirmation
+                blocks (plus a duplicate wallet explanation). One card now
+                carries every required field: project, tonnes, total, tx hash
+                and the purchase-history link. */}
             {txStatus === "confirmed" && txHash && listing && (
               <div
+                data-testid="purchase-confirmation-summary"
+                role="region"
+                aria-label={t("confirmationSummaryLabel")}
                 style={{
                   background: "#f0fdf4",
                   border: "1px solid #86efac",
                   borderRadius: "0.75rem",
                   padding: "1.25rem",
                 }}
-                role="region"
-                aria-label={t("confirmationSummaryLabel")}
               >
-                <p style={{ fontWeight: 700, fontSize: "1rem", color: "#15803d", margin: "0 0 0.75rem" }}>
+                <p style={{ margin: "0 0 0.75rem", fontWeight: 700, fontSize: "1rem", color: "#15803d" }}>
                   ✅ {t("confirmationSummaryTitle")}
                 </p>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem 1rem", marginBottom: "0.75rem" }}>
@@ -580,104 +616,21 @@ function BuyPageContent() {
                   <ConfirmDetail label={t("confirmTxHash")} value={`${txHash.slice(0, 8)}…${txHash.slice(-8)}`} mono />
                 </div>
                 <a
-                  href={`/history`}
-                  style={{ fontSize: "0.875rem", fontWeight: 600, color: "#15803d", textDecoration: "underline" }}
-                >
-                  {t("viewPurchaseHistory")} →
-                </a>
-              </div>
-            )}
-
-            {/* F3 — persistent, detailed success confirmation */}
-            {txStatus === "confirmed" && lastPurchase && (
-              <PurchaseConfirmation
-                projectName={lastPurchase.projectName}
-                tonnesLabel={lastPurchase.tonnesLabel}
-                totalLabel={lastPurchase.totalLabel}
-                txHash={lastPurchase.txHash}
-              />
-            ) : null}
-
-            {/* #1599 — detailed success confirmation */}
-            {txStatus === "confirmed" && txHash && listing && (
-              <div
-                role="status"
-                style={{
-                  background: "#f0fdf4",
-                  border: "1px solid #86efac",
-                  borderRadius: "0.75rem",
-                  padding: "1.25rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                }}
-              >
-                <p style={{ fontWeight: 700, fontSize: "1rem", color: "#15803d", margin: 0 }}>
-                  ✅ Purchase confirmed
-                </p>
-                <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.25rem 0.75rem", alignItems: "baseline" }}>
-                  <span style={{ fontSize: "0.8rem", color: "#166534" }}>Project</span>
-                  <span style={{ fontWeight: 600, color: "#14532d", fontSize: "0.875rem" }}>
-                    {listing.projectName || listing.projectId}
-                  </span>
-                  <span style={{ fontSize: "0.8rem", color: "#166534" }}>Amount</span>
-                  <span style={{ fontWeight: 600, color: "#14532d", fontSize: "0.875rem" }}>
-                    {formatTonnes(amount)}
-                  </span>
-                  <span style={{ fontSize: "0.8rem", color: "#166534" }}>Total paid</span>
-                  <span style={{ fontWeight: 600, color: "#14532d", fontSize: "0.875rem" }}>
-                    ${formatCurrency(totalCost)} USDC
-                  </span>
-                  <span style={{ fontSize: "0.8rem", color: "#166534" }}>Transaction</span>
-                  <a
-                    href={`https://stellar.expert/explorer/${process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet"}/tx/${txHash}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ fontSize: "0.75rem", color: "#15803d", fontFamily: "monospace" }}
-                  >
-                    {txHash.slice(0, 12)}…{txHash.slice(-8)} ↗
-                  </a>
-                </div>
-                <a
-                  href="/dashboard"
-                  style={{
-                    marginTop: "0.4rem",
-                    fontSize: "0.875rem",
-                    color: "#15803d",
-                    fontWeight: 600,
-                    textDecoration: "underline",
-                  }}
-                >
-                  View in transaction history →
-                </a>
-              </div>
-            )}
-
-            {/* #1598 — wallet explanation: shown before connect, hidden once ready */}
-            {walletStatus !== "ready" && walletStatus !== "loading" && (
-              <div
-                style={{
-                  background: "#fffbeb",
-                  border: "1px solid #fcd34d",
-                  borderRadius: "0.5rem",
-                  padding: "0.75rem 1rem",
-                  fontSize: "0.875rem",
-                  color: "#92400e",
-                  lineHeight: 1.5,
-                }}
-                aria-label="Wallet required explanation"
-              >
-                <strong>A Freighter Stellar wallet is required</strong> to sign
-                and authorize this on-chain purchase. Freighter is a free browser
-                extension that keeps your keys under your control.{" "}
-                <a
-                  href="https://freighter.app"
+                  href={`https://stellar.expert/explorer/${process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet"}/tx/${txHash}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: "#b45309", fontWeight: 600 }}
+                  style={{ fontSize: "0.75rem", color: "#15803d", fontFamily: "monospace", textDecoration: "underline" }}
                 >
-                  Learn more ↗
+                  {txHash.slice(0, 12)}…{txHash.slice(-8)} ↗
                 </a>
+                <div style={{ marginTop: "0.75rem" }}>
+                  <a
+                    href="/purchases"
+                    style={{ fontSize: "0.875rem", fontWeight: 600, color: "#15803d", textDecoration: "underline" }}
+                  >
+                    {t("viewPurchaseHistory")} →
+                  </a>
+                </div>
               </div>
             )}
 
@@ -698,150 +651,13 @@ function BuyPageContent() {
               </div>
             )}
 
-            {/* Detailed success confirmation — #1599 */}
-            {txStatus === "confirmed" && purchaseSuccess && (
-              <div
-                style={{
-                  background: "#f0fdf4",
-                  border: "1px solid #86efac",
-                  borderRadius: "0.75rem",
-                  padding: "1.25rem",
-                }}
-                role="region"
-                aria-label="Purchase confirmation"
-              >
-                <p style={{ fontWeight: 700, fontSize: "1rem", color: "#15803d", margin: "0 0 0.75rem" }}>
-                  ✅ Purchase confirmed
-                </p>
-                <div style={{ display: "grid", gap: "0.4rem", fontSize: "0.875rem", color: colors.neutral[700] }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Project</span>
-                    <strong>{purchaseSuccess.projectName}</strong>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Credits purchased</span>
-                    <strong>{formatTonnes(purchaseSuccess.tonnes)} tCO₂e</strong>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Total paid</span>
-                    <strong>${formatCurrency(purchaseSuccess.usdcTotal)} USDC</strong>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                    <span>Transaction</span>
-                    <a
-                      href={`https://stellar.expert/explorer/${process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet"}/tx/${purchaseSuccess.txHash}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ fontFamily: "monospace", fontSize: "0.75rem", color: "#15803d", textDecoration: "underline" }}
-                    >
-                      {purchaseSuccess.txHash.slice(0, 10)}…{purchaseSuccess.txHash.slice(-10)}
-                    </a>
-                  </div>
-                </div>
-                <div style={{ marginTop: "1rem" }}>
-                  <a
-                    href="/portfolio/transactions"
-                    style={{
-                      fontSize: "0.875rem",
-                      color: "#15803d",
-                      fontWeight: 600,
-                      textDecoration: "underline",
-                    }}
-                  >
-                    View purchase history →
-                  </a>
-                </div>
-              </div>
-            )}
-
-            {/* Purchase confirmation summary — issue #1599 */}
-            {txStatus === "confirmed" && txHash && listing && (
-              <div
-                data-testid="purchase-confirmation-summary"
-                style={{
-                  background: "#f0fdf4",
-                  border: "1px solid #86efac",
-                  borderRadius: "0.75rem",
-                  padding: "1.25rem",
-                }}
-              >
-                <p style={{ margin: "0 0 0.75rem", fontWeight: 700, fontSize: "1rem", color: "#15803d" }}>
-                  ✅ {t("purchaseConfirmedTitle")}
-                </p>
-                <div style={{ display: "grid", gap: "0.4rem", fontSize: "0.875rem", color: "#166534" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Project</span>
-                    <span style={{ fontWeight: 700 }}>{listing.projectName || listing.projectId}</span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Tonnes purchased</span>
-                    <span style={{ fontWeight: 700 }}>{formatTonnes(amount)} tCO2e</span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Total paid</span>
-                    <span style={{ fontWeight: 700 }}>{formatUSDC(totalCost)}</span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                    <span>Transaction</span>
-                    <a
-                      href={`https://stellar.expert/explorer/${process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet"}/tx/${txHash}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ fontFamily: "monospace", fontWeight: 700, color: "#15803d", textDecoration: "underline", textAlign: "right" }}
-                    >
-                      {txHash.slice(0, 10)}…{txHash.slice(-10)}
-                    </a>
-                  </div>
-                </div>
-                <a
-                  href="/purchases"
-                  style={{
-                    display: "inline-block",
-                    marginTop: "1rem",
-                    fontSize: "0.875rem",
-                    fontWeight: 600,
-                    color: "#15803d",
-                    textDecoration: "underline",
-                  }}
-                >
-                  View purchase history →
-                </a>
-              </div>
-            )}
-
             {/* Wallet prompt or "Preview purchase" CTA */}
             {walletStatus !== "ready" ? (
-              <>
-                {/* Contextual explanation shown before the wallet-connect step — #1598 */}
-                <div
-                  style={{
-                    background: colors.primary[50],
-                    border: `1px solid ${colors.primary[200]}`,
-                    borderRadius: "0.75rem",
-                    padding: "1rem 1.25rem",
-                    fontSize: "0.875rem",
-                    color: colors.neutral[700],
-                  }}
-                  role="note"
-                  aria-label="Wallet required explanation"
-                >
-                  <p style={{ margin: "0 0 0.35rem", fontWeight: 700, color: colors.neutral[900] }}>
-                    🔑 A Stellar wallet is required to complete this purchase
-                  </p>
-                  <p style={{ margin: 0, lineHeight: 1.5 }}>
-                    CarbonLedger purchases are on-chain transactions on the Stellar network. You need the{" "}
-                    <a href="https://freighter.app" target="_blank" rel="noopener noreferrer" style={{ color: colors.primary[700] }}>
-                      Freighter
-                    </a>{" "}
-                    browser extension to authorize the transaction with your private key — your key never leaves your device.
-                  </p>
-                </div>
-                <WalletPrompt
-                  status={walletStatus}
-                  onConnect={handleConnect}
-                  refresh={refreshWallet}
-                />
-              </>
+              <WalletPrompt
+                status={walletStatus}
+                onConnect={handleConnect}
+                refresh={refreshWallet}
+              />
             ) : !showPreview ? (
               /* Before preview: show "Preview purchase" button */
               <PausedOperationButton isPaused={isPaused} pauseReason={pauseState.reason}>

@@ -149,6 +149,22 @@ export const shadows = {
   certificate: "0 25px 50px -12px rgb(0 0 0 / 0.25)",
 } as const;
 
+// Responsive breakpoints (issue #1747)
+// Mobile-first: `tablet` covers the 768–1023px range, `desktop` starts at 1024px.
+export const breakpoints = {
+  mobile: 0,
+  tablet: 768,
+  desktop: 1024,
+  wide: 1280,
+} as const;
+
+export const mediaQueries = {
+  mobile: `(max-width: ${breakpoints.tablet - 1}px)`,
+  tablet: `(min-width: ${breakpoints.tablet}px) and (max-width: ${breakpoints.desktop - 1}px)`,
+  tabletUp: `(min-width: ${breakpoints.tablet}px)`,
+  desktop: `(min-width: ${breakpoints.desktop}px)`,
+} as const;
+
 export const statusBadge = (status: string) => {
   const map: Record<string, { bg: string; text: string; border: string }> = {
     Verified:  colors.verified,

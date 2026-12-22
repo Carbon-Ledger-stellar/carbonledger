@@ -24,6 +24,12 @@ const typeStyles: Record<PauseAlertType, { icon: string; color: string; label: s
   error: { icon: '\u26A0', color: '#dc2626', label: 'Error' },
 };
 
+export const MAX_BADGE_COUNT = 99;
+
+/** Formats a notification count for the nav badge, capping overflow at "99+". */
+export const formatBadgeCount = (count: number): string =>
+  count > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : String(count);
+
 const formatTimestamp = (timestamp: number): string => {
   const date = new Date(timestamp);
   return date.toLocaleString();
@@ -109,17 +115,22 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
               top: '-4px',
               right: '-4px',
               minWidth: '18px',
+              width: '18px',
               height: '18px',
               borderRadius: '9px',
-              background: '#dc2626',
+              background: '#b91c1c',
               color: '#fff',
               fontSize: '0.7rem',
+              fontWeight: 700,
               lineHeight: '18px',
               textAlign: 'center',
-              padding: '0 4px',
+              padding: 0,
+              boxSizing: 'border-box',
+              overflow: 'hidden',
+              whiteSpace: 'nowrap',
             }}
           >
-            {unreadCount > 99 ? '99+' : unreadCount}
+            {formatBadgeCount(unreadCount)}
           </span>
         )}
       </button>

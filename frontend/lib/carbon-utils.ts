@@ -17,6 +17,37 @@ export function formatTonnes(tonnes: number | bigint | string): string {
   return `${n.toLocaleString()} tCO₂e`;
 }
 
+/**
+ * Format a raw numeric amount for display inside an amount input, using
+ * locale-appropriate thousand separators (e.g. 1234.5 -> "1,234.5" in en-US).
+ * The returned string is display-only; never send it to the API.
+ */
+export function formatAmountInput(value: number | string, locale?: string): string {
+  const n = typeof value === "string" ? parseFloat(value) : value;
+  if (!Number.isFinite(n)) return "";
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n);
+}
+
+/**
+ * Parse a user-typed amount that may contain locale thousand separators
+ * (e.g. "1,234.5" or "1.234,5") back into a raw number for the API.
+ */
+export function parseAmountInput(value: string): number {
+  const cleaned = value.replace(/[^\d.,-]/g, "");
+  if (!cleaned) return NaN;
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+  // Treat the right-most separator as the decimal separator when it is
+  // followed by 1-2 digits; otherwise all separators are grouping.
+  let normalized = cleaned;
+  if (lastComma > lastDot && cleaned.length - lastComma - 1 <= 2) {
+    normalized = cleaned.replace(/\./g, "").replace(",", ".");
+  } else {
+    normalized = cleaned.replace(/,/g, "");
+  }
+  return parseFloat(normalized);
+}
+
 /** Generate a deterministic retirement ID from batch + timestamp. */
 export function generateRetirementId(batchId: string, timestamp: number): string {
   return `ret-${batchId}-${timestamp}`;

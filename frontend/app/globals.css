@@ -152,7 +152,7 @@ input[type="button"],
   width: 100%;
 }
 
-/* Desktop styles */
+/* Tablet styles (768–1023px) — issue #1747 */
 @media (min-width: 768px) {
   .container {
     max-width: 1200px;
@@ -160,26 +160,27 @@ input[type="button"],
     padding-left: 24px;
     padding-right: 24px;
   }
-  
+
   .dashboard-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  
+
   .marketplace-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  
-  /* Hide mobile card container on desktop */
+
+  /* Hide mobile card container on tablet and up */
   .mobile-only {
     display: none !important;
   }
 }
 
+/* Desktop styles (1024px and up) */
 @media (min-width: 1024px) {
   .dashboard-grid {
     grid-template-columns: repeat(3, 1fr);
   }
-  
+
   .marketplace-grid {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -238,7 +239,18 @@ input[type="button"],
   gap: 1.5rem;
 }
 
+/* Tablet (768–1023px): 2 KPI columns, stacked charts */
 @media (min-width: 768px) {
+  .esg-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .esg-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Desktop (1024px and up) */
+@media (min-width: 1024px) {
   .esg-kpi-grid {
     grid-template-columns: repeat(3, 1fr);
   }
