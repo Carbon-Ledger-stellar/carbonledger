@@ -11,11 +11,17 @@ import ProjectOracleStatus from "../../../components/ProjectOracleStatus";
 import Tooltip from "../../../components/Tooltip";
 import ProvenanceTrail from "../../../components/ProvenanceTrail";
 import LoadingSkeleton from "../../../components/LoadingSkeleton";
+import { useWallet } from "../../../lib/wallet/WalletContext";
+import { usePostLoginRedirect } from "../../../hooks/usePostLoginRedirect";
 
 export default function ProjectDetailPage({ params }: { params: { id: string } }) {
   const { data: project, isLoading } = useProject(params.id);
   const { data: retirements } = useRetirements(50);
   const { data: creditBatches } = useCreditBatches(params.id);
+  const { isConnected } = useWallet();
+
+  // #1763 — capture ?redirectTo from the email link and restore it after connect
+  usePostLoginRedirect({ isConnected });
 
   const projectRetirements = (retirements ?? []).filter(r => r.projectId === params.id);
 
