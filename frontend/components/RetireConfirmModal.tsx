@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { colors } from "../styles/design-system";
 import { formatTonnes } from "../lib/carbon-utils";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 interface Props {
   amount: number;
@@ -27,6 +28,8 @@ export default function RetireConfirmModal({
   const t = useTranslations("retireConfirmModal");
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useScrollLock(true);
 
   // Focus trap
   useEffect(() => {

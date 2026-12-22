@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { colors } from "../styles/design-system";
 import SearchAutocomplete from "./SearchAutocomplete";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 export interface FilterState {
   methodology:  string;
@@ -149,6 +150,8 @@ export default function MarketplaceFilter({ filters, onChange, resultCount, sugg
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [localSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useScrollLock(mobileOpen);
 
   // Focus trap, Escape close, and return focus on close for Mobile Filter Modal
   useEffect(() => {

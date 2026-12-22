@@ -17,6 +17,7 @@
 import { useCallback, useRef, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { colors } from "../styles/design-system";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -418,6 +419,8 @@ export default function RefinementPanel({ refinements, onChange }: RefinementPan
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  useScrollLock(mobileOpen);
 
   const hasActive = !isRefinementsEmpty(refinements);
   const activeCount = [

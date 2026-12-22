@@ -6,6 +6,7 @@ import type { MarketListing } from "../lib/api";
 import { colors } from "../styles/design-system";
 import { formatTonnes } from "../lib/carbon-utils";
 import { useLocaleFormatters } from "../lib/i18n/format";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 export const MAX_COMPARISON_ITEMS = 4;
 
@@ -19,6 +20,8 @@ export default function ComparisonTray({ selected, onRemove, onClear }: Comparis
   const t = useTranslations("comparisonTray");
   const { formatCurrency } = useLocaleFormatters();
   const [open, setOpen] = useState(false);
+
+  useScrollLock(open);
 
   if (selected.length === 0) return null;
 

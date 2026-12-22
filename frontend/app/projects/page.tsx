@@ -8,6 +8,7 @@ import { colors, statusBadge } from "../../styles/design-system";
 import LoadingSkeleton from "../../components/LoadingSkeleton";
 import LazyImage from "../../components/LazyImage";
 import ProjectFilter from "../../components/ProjectFilter";
+import { EmptyState } from "../../components/EmptyState";
 import { projectTypeIconUrl } from "../../lib/project-type-icons";
 
 
@@ -110,14 +111,13 @@ export default function ProjectsPage() {
           {Array.from({ length: 6 }).map((_, i) => <LoadingSkeleton key={i} variant="ProjectCard" />)}
         </div>
       ) : visibleProjects.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "4rem 1rem", background: colors.surfaceAlt, borderRadius: "1rem" }}>
-          <p style={{ color: colors.neutral[900], fontWeight: 700, fontSize: "1.125rem", margin: "0 0 0.5rem" }}>
-            No projects match your search
-          </p>
-          <p style={{ color: colors.neutral[500], fontSize: "0.875rem", margin: 0 }}>
-            Try a different project name, country, or methodology.
-          </p>
-        </div>
+        <EmptyState
+          illustration="search"
+          title="No projects match your search"
+          description="Try a different project name, country, or methodology, or browse the marketplace to find credits."
+          actionLabel="Browse the marketplace"
+          actionHref="/marketplace"
+        />
       ) : (
         <div className="projects-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))", gap: "1.5rem" }}>
           {visibleProjects.map(p => {

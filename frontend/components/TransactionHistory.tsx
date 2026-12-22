@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { colors } from "../styles/design-system";
+import { EmptyState } from "./EmptyState";
 
 export interface Transaction {
   id: string;
@@ -195,6 +196,18 @@ export default function TransactionHistory({ transactions = mockTransactions, is
               <TransactionSkeleton />
               <TransactionSkeleton />
             </>
+          ) : transactions.length === 0 ? (
+            <tr>
+              <td colSpan={5} style={{ padding: "1.5rem" }}>
+                <EmptyState
+                  illustration="transactions"
+                  title="No transactions yet"
+                  description="Your purchases and retirements will appear here. Browse the marketplace to find credits."
+                  actionLabel="Browse the marketplace"
+                  actionHref="/marketplace"
+                />
+              </td>
+            </tr>
           ) : (
             transactions.map((transaction) => (
               <tr key={transaction.id} style={{ borderTop: `1px solid ${colors.neutral[200]}` }}>

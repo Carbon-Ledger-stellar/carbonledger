@@ -17,8 +17,11 @@ export function Marketplace({ listings }: MarketplaceProps) {
   if (!listings || listings.length === 0) {
     return (
       <EmptyState
+        illustration="search"
         title="No listings available"
         description="Check back soon, or try adjusting your search filters."
+        actionLabel="Browse the marketplace"
+        actionHref="/marketplace"
       />
     );
   }

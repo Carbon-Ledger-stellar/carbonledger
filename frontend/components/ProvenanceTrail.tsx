@@ -4,6 +4,7 @@ import { useState, useMemo, useRef } from "react";
 import SerialRangeBar from "./SerialRangeBar";
 import type { SerialRangeSegment } from "../lib/serial-range-segments";
 import { colors } from "../styles/design-system";
+import { EmptyState } from "./EmptyState";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -840,23 +841,13 @@ export function ProvenanceTrail({ events, creditId, projectName, batchDetail }: 
   // Empty state
   if ((!events || events.length === 0) && !hasBatchRange) {
     return (
-      <div
-        style={{
-          textAlign: "center",
-          padding: "2.5rem 1rem",
-          border: `1px dashed ${colors.neutral[300]}`,
-          borderRadius: "0.75rem",
-          color: colors.neutral[400],
-        }}
-      >
-        <p style={{ fontSize: "2rem", margin: "0 0 0.5rem" }}>🔍</p>
-        <p style={{ fontWeight: 600, color: colors.neutral[600], margin: "0 0 0.25rem" }}>
-          No provenance events found
-        </p>
-        <p style={{ fontSize: "0.875rem", margin: 0 }}>
-          No on-chain events have been recorded for this credit yet.
-        </p>
-      </div>
+      <EmptyState
+        illustration="search"
+        title="No provenance events found"
+        description="No on-chain events have been recorded for this credit yet. Browse the marketplace to find credits with a full history."
+        actionLabel="Browse the marketplace"
+        actionHref="/marketplace"
+      />
     );
   }
 
@@ -974,9 +965,11 @@ export function ProvenanceTrail({ events, creditId, projectName, batchDetail }: 
 
       {/* ── No results ─────────────────────────────────────────────────────── */}
       {filtered.length === 0 && (
-        <p style={{ textAlign: "center", color: colors.neutral[400], padding: "2rem", fontSize: "0.875rem" }}>
-          No events match the current filters.
-        </p>
+        <EmptyState
+          illustration="search"
+          title="No events match the current filters"
+          description="Try clearing or widening your filters to see all recorded events."
+        />
       )}
 
       {/* ── Visualization ──────────────────────────────────────────────────── */}

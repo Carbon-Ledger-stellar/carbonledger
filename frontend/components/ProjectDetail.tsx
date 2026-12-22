@@ -29,8 +29,11 @@ export function ProjectDetail({ project, creditBatches }: ProjectDetailProps) {
 
       {!creditBatches || creditBatches.length === 0 ? (
         <EmptyState
+          illustration="portfolio"
           title="No credit batches available"
-          description="This project has no issued credit batches yet."
+          description="This project has no issued credit batches yet. Browse the marketplace to find credits from other projects."
+          actionLabel="Browse the marketplace"
+          actionHref="/marketplace"
         />
       ) : (
         <div style={{ display: "grid", gap: "1rem" }}>

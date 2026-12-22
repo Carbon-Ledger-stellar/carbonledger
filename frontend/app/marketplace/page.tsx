@@ -20,6 +20,7 @@ import Toast, { useToast } from "../../components/Toast";
 import Highlight from "../../components/Highlight";
 import ErrorBoundary from "../../components/ErrorBoundary";
 import MarketplaceError from "../../components/MarketplaceError";
+import { EmptyState } from "../../components/EmptyState";
 import { PauseBanner } from "../../components/pause";
 import PausedOperationButton from "../../components/PausedOperationButton";
 import { usePauseWebSocket } from "../../lib/realtime/usePauseWebSocket";
@@ -304,30 +305,30 @@ function MarketplaceContent() {
                   <LoadingSkeleton variant="MarketplaceItem" count={6} />
                 </div>
               ) : !visibleListings.length ? (
-                <div style={{ textAlign: "center", padding: "4rem 2rem", background: colors.surfaceAlt, borderRadius: "1rem" }}>
-                  <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>🔍</div>
-                  <p style={{ color: colors.neutral[900], fontWeight: 700, fontSize: "1.25rem", margin: "0 0 0.5rem" }}>
-                    {hasActiveFilters ? t("noMatchTitle") : t("noListingsTitle")}
-                  </p>
-                  <p style={{ color: colors.neutral[500], fontSize: "0.875rem", marginBottom: "2rem" }}>
-                    {hasActiveFilters ? t("noMatchMessage") : t("noListingsMessage")}
-                  </p>
+                <div>
+                  <EmptyState
+                    illustration="search"
+                    title={hasActiveFilters ? t("noMatchTitle") : t("noListingsTitle")}
+                    description={hasActiveFilters ? t("noMatchMessage") : t("noListingsMessage")}
+                  />
                   {hasActiveFilters && (
-                    <button
-                      onClick={handleClearAllFilters}
-                      style={{
-                        padding: "0.75rem 1.5rem",
-                        border: "none",
-                        borderRadius: "0.5rem",
-                        background: colors.primary[600],
-                        color: "#fff",
-                        fontSize: "0.875rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {t("clearFilters")}
-                    </button>
+                    <div style={{ textAlign: "center", marginTop: "1rem" }}>
+                      <button
+                        onClick={handleClearAllFilters}
+                        style={{
+                          padding: "0.75rem 1.5rem",
+                          border: "none",
+                          borderRadius: "0.5rem",
+                          background: colors.primary[600],
+                          color: "#fff",
+                          fontSize: "0.875rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {t("clearFilters")}
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (
