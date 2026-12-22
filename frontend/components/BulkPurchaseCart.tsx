@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { bulkPurchase } from "../lib/api";
 import { useCartStore } from "../lib/use-cart-store";
 import { connectFreighter } from "../lib/freighter";
-import { getWalletErrorMessage } from "../lib/wallet-errors";
+import { getWalletErrorMessage, getActionablePurchaseError, getContractErrorMessage } from "../lib/wallet-errors";
 import { formatPurchaseFailure, getPurchaseFailure } from "../lib/purchase-errors";
 import { formatStroops, formatTonnes } from "../lib/carbon-utils";
 import { colors } from "../styles/design-system";

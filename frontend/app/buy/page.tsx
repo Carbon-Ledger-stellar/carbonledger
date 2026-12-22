@@ -47,6 +47,13 @@ function BuyPageContent() {
   const [txHash, setTxHash] = useState<string | null>(null);
   const [retireAfter, setRetireAfter] = useState(false);
   const [purchaseError, setPurchaseError] = useState<{ message: string; nextStep: string } | null>(null);
+  // F3 — detailed success confirmation (issue #1599): project name, tonnes, total, tx hash
+  const [lastPurchase, setLastPurchase] = useState<{
+    projectName: string;
+    tonnesLabel: string;
+    totalLabel: string;
+    txHash: string;
+  } | null>(null);
 
   // Pause state — Issue #1254
   const { pauseState: pollingPauseState } = useMarketplacePauseState();
