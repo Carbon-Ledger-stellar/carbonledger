@@ -1,0 +1,89 @@
+name: Kubernetes Manifests
+
+# Tests the apply order documented in docs/DEPLOYMENT_GUIDE.md#kubernetes-manifests
+# against a fresh kind cluster (#1699). Manifests are really applied (not
+# dry-run) so that ordering and cross-resource references are exercised. Pods
+# are not expected to become Ready: images need registry credentials and a
+# real database.
+
+on:
+  pull_request:
+    paths:
+      - deploy/kubernetes/**
+      - docs/DEPLOYMENT_GUIDE.md
+      - .github/workflows/k8s-manifests.yml
+  push:
+    branches: [main]
+    paths:
+      - deploy/kubernetes/**
+      - .github/workflows/k8s-manifests.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply-in-order:
+    name: Apply manifests to a fresh kind cluster
+    runs-on: ubuntu-latest
+    env:
+      NS: carbonledger
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: carbonledger-manifests
+
+      - name: "Step 0: prerequisites (namespace, db-secret, redis)"
+        run: |
+          kubectl create namespace "$NS"
+          kubectl create secret generic db-secret -n "$NS" \
+            --from-literal=host=postgres.example.internal \
+            --from-literal=username=carbonledger \
+            --from-literal=password=ci-only-not-a-secret \
+            --from-literal=url='postgresql://carbonledger:ci-only-not-a-secret@postgres.example.internal:5432/carbonledger'
+          kubectl create service externalname redis -n "$NS" \
+            --external-name redis.example.internal
+
+      - name: "Steps 1-6: apply manifests in documented order"
+        run: |
+          set -euo pipefail
+          for f in pgbouncer backend indexer frontend pdb ingress; do
+            echo "::group::kubectl apply -f deploy/kubernetes/$f.yaml"
+            kubectl apply -f "deploy/kubernetes/$f.yaml"
+            echo "::endgroup::"
+          done
+
+      - name: "Step 7: apply canary manifest (release-time only)"
+        run: kubectl apply -f deploy/kubernetes/canary-pause.yaml
+
+      - name: Check every documented resource exists
+        run: |
+          set -euo pipefail
+          expected=(
+            configmap/pgbouncer-config
+            deployment/pgbouncer service/pgbouncer pdb/pgbouncer-pdb
+            deployment/backend service/backend
+            deployment/indexer service/indexer-service
+            deployment/frontend service/frontend
+            pdb/backend-pdb pdb/frontend-pdb
+            ingress/carbonledger
+            deployment/backend-canary service/backend-canary ingress/backend-canary
+            pdb/backend-canary-pdb hpa/backend-canary-hpa
+          )
+          missing=0
+          for r in "${expected[@]}"; do
+            if kubectl get "$r" -n "$NS" >/dev/null 2>&1; then
+              echo "ok      $r"
+            else
+              echo "::error::missing  $r"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Dump state on failure
+        if: failure()
+        run: kubectl get all,ingress,pdb,hpa,configmap,secret -n "$NS" -o wide

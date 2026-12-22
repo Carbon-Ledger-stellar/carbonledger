@@ -1,64 +1,104 @@
-flowchart TD
-    %% Define subnets or groups
-    subgraph Frontend[Frontend]
+%% CarbonLedger system architecture
+%% Source of truth for docs/architecture.svg. Do not edit the SVG by hand:
+%% the "Architecture Diagram" workflow (.github/workflows/architecture-diagram.yml)
+%% re-renders it whenever this file changes. To render locally:
+%%   npx -y @mermaid-js/mermaid-cli@11 -i architecture.mmd -o docs/architecture.svg -b white
+flowchart LR
+    User(["Buyer / Developer / Verifier<br/>(browser)"])
+
+    subgraph Frontend["Frontend"]
         direction TB
-        NextJS[Next.js 14]
+        NextJS["Next.js 14 web app<br/>Marketplace · Buy · Retire · Audit"]
+        Freighter["Freighter wallet<br/>(signs transactions)"]
     end
 
-    subgraph Backend[Backend]
+    subgraph Backend["Backend (NestJS)"]
         direction TB
-        NestJS[NestJS]
+        API["REST + GraphQL API"]
+        Workers["BullMQ workers<br/>certificates · webhooks"]
+        Indexer["Event indexer"]
     end
 
-    subgraph Database[Database]
+    subgraph Data["Data layer"]
         direction TB
-        PostgreSQL[PostgreSQL]
-        Redis[Redis]
+        PgBouncer["PgBouncer"]
+        PostgreSQL[("PostgreSQL")]
+        Redis[("Redis<br/>cache · queues · rate limits")]
     end
 
-    subgraph Storage[Storage]
-        direction TB
-        IPFS[IPFS]
+    subgraph Storage["Decentralized storage"]
+        IPFS[("IPFS via Pinata<br/>project docs · monitoring reports · certificates")]
     end
 
-    subgraph Blockchain[Blockchain]
+    subgraph Chain["Stellar network: Soroban contracts"]
         direction TB
-        Stellar[Stellar Network]
-        Soroban[Soroban Contracts]
+        Registry["carbon_registry"]
+        Credit["carbon_credit"]
+        Marketplace["carbon_marketplace"]
+        OracleC["carbon_oracle"]
     end
 
-    subgraph Oracle[Oracle Services]
+    subgraph OracleSvc["Oracle services (Python)"]
         direction TB
-        Python[Python Oracle Services]
+        VerifListener["verification_listener"]
+        PriceOracle["price_oracle"]
+        SatMonitor["satellite_monitor"]
     end
 
-    %% Connections
-    Frontend -->|HTTP/HTTPS| Backend
-    Backend -->|Prisma ORM| PostgreSQL
-    Backend -->|Redis Client| Redis
-    Backend -->|IPFS API (Pinata)| IPFS
-    Backend -->|Stellar SDK| Stellar
-    Stellar -->|Contract Calls| Soroban
-    Oracle -->|Stellar SDK (py-stellar-base)| Stellar
-    Oracle -->|Database Driver| PostgreSQL
-    Oracle -->|HTTP/Webhooks| ExternalServices[External Services (Satellite, Price Feeds)]
-    Backend -->|Reads Oracle Data| PostgreSQL
-    Frontend -->|Stellar SDK (@stellar/stellar-sdk, freighter)| Stellar
-    Frontend -->|Wallet API (Freighter)| Stellar
+    External["External sources<br/>satellite imagery · price feeds"]
 
-    %% Style classes
-    classDef frontend fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
-    classDef backend fill:#fff3e0,stroke:#ef6c00,stroke-width:2px;
-    classDef database fill:#e8f5e8,stroke:#2e7d32,stroke-width:2px;
-    classDef storage fill:#f3e5f5,stroke:#6a1b9a,stroke-width:2px;
-    classDef blockchain fill:#ffebee,stroke:#c62828,stroke-width:2px;
-    classDef oracle fill:#e0f2f1,stroke:#00695c,stroke-width:2px;
-    classDef external fill:#fafafa,stroke:#9e9e9e,stroke-width:2px;
+    User -->|HTTPS| NextJS
+    NextJS -->|"HTTPS (REST / GraphQL)"| API
+    NextJS -->|"sign request"| Freighter
+    Freighter -->|"signed tx (Soroban RPC)"| Chain
 
-    class NextJS frontend;
-    class NestJS backend;
-    class PostgreSQL,Redis database;
-    class IPFS storage;
-    class Stellar,Soroban blockchain;
-    class Python oracle;
-    class ExternalServices external;
+    API -->|Prisma| PgBouncer
+    Workers -->|Prisma| PgBouncer
+    PgBouncer --> PostgreSQL
+    API --> Redis
+    Workers --> Redis
+    API -->|"pin files (Pinata API)"| IPFS
+    Workers -->|"pin certificates"| IPFS
+    API -->|"Stellar SDK"| Chain
+    Indexer -.->|"contract events"| Chain
+    Indexer -->|"write events"| PostgreSQL
+
+    VerifListener -.->|"listen for verification events"| Registry
+    VerifListener -->|"submit verification"| Registry
+    PriceOracle -->|"fetch prices"| External
+    PriceOracle -->|"submit price (py-stellar-base)"| OracleC
+    SatMonitor -->|"fetch monitoring data"| External
+    SatMonitor -->|"verify report CID"| IPFS
+    SatMonitor -->|"submit monitoring data"| OracleC
+    OracleSvc -->|"audit chain, DLQ"| PostgreSQL
+
+    subgraph Legend["Legend"]
+        direction TB
+        L1["Frontend"]
+        L2["Backend service"]
+        L3[("Data store")]
+        L7[("Decentralized storage")]
+        L4["Smart contract"]
+        L5["Oracle service"]
+        L6["External system"]
+        LA["A"] -->|"request / write"| LB["B"]
+        LC["A"] -.->|"read / subscribe"| LD["B"]
+    end
+
+    classDef frontend fill:#e3f2fd,stroke:#1565c0,stroke-width:2px,color:#0d2a4a
+    classDef backend fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#4a2600
+    classDef data fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#123d16
+    classDef storage fill:#f3e5f5,stroke:#6a1b9a,stroke-width:2px,color:#36104f
+    classDef chain fill:#ffebee,stroke:#c62828,stroke-width:2px,color:#4f0f0f
+    classDef oracle fill:#e0f2f1,stroke:#00695c,stroke-width:2px,color:#003d35
+    classDef external fill:#fafafa,stroke:#757575,stroke-width:2px,stroke-dasharray:4 3,color:#333
+    classDef legendNode fill:#ffffff,stroke:#9e9e9e,stroke-width:1px,color:#333
+
+    class User,External,L6 external
+    class NextJS,Freighter,L1 frontend
+    class API,Workers,Indexer,L2 backend
+    class PgBouncer,PostgreSQL,Redis,L3 data
+    class IPFS,L7 storage
+    class Registry,Credit,Marketplace,OracleC,L4 chain
+    class VerifListener,PriceOracle,SatMonitor,L5 oracle
+    class LA,LB,LC,LD legendNode

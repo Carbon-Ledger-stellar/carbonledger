@@ -8,6 +8,30 @@ on:
     branches: [main]
 
 jobs:
+  branch-name:
+    name: Branch name
+    # Enforces the convention in CONTRIBUTING.md#branch-naming-convention (#1698).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          pattern='^(feat|fix|chore|docs)/[a-z0-9][a-z0-9._-]*$'
+          case "$BRANCH" in
+            dependabot/*|renovate/*)
+              echo "Bot branch '$BRANCH' is exempt."
+              exit 0
+              ;;
+          esac
+          if [[ "$BRANCH" =~ $pattern ]]; then
+            echo "Branch name '$BRANCH' follows the convention."
+          else
+            echo "::error title=Invalid branch name::'$BRANCH' does not match $pattern. Use feat/, fix/, chore/ or docs/ followed by the issue number and a short description, e.g. fix/1234-short-description. See CONTRIBUTING.md#branch-naming-convention."
+            exit 1
+          fi
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

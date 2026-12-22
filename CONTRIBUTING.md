@@ -274,6 +274,49 @@ python3 satellite_monitor.py
 
 ---
 
+## Development Workflow
+
+### Branch Naming Convention
+
+Every branch you open a pull request from must follow this pattern:
+
+```
+<type>/<issue-number>-<short-description>
+```
+
+- `<type>` is one of the four prefixes below.
+- `<issue-number>` is the GitHub issue the branch resolves. It ties the PR to its issue and makes CI runs easy to filter.
+- `<short-description>` is a few lowercase words separated by hyphens.
+
+Only lowercase letters, digits, `.`, `_` and `-` are allowed after the prefix.
+
+| Prefix | Use it for | Example |
+|--------|------------|---------|
+| `feat/` | A new feature or user-visible capability | `feat/1543-retirement-certificate-qr` |
+| `fix/` | A bug fix | `fix/1622-marketplace-price-rounding` |
+| `chore/` | Tooling, CI, dependencies, refactors with no behaviour change | `chore/1580-bump-soroban-sdk` |
+| `docs/` | Documentation only | `docs/1698-branch-naming-convention` |
+
+If a branch resolves more than one issue, list all of them: `fix/1689-1702-structured-logging`.
+
+CI enforces the convention. The **Branch name** job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) checks the PR's source branch against:
+
+```
+^(feat|fix|chore|docs)/[a-z0-9][a-z0-9._-]*$
+```
+
+Branches created by Dependabot (`dependabot/...`) and Renovate (`renovate/...`) are exempt.
+
+If you've already pushed a branch with the wrong name, rename it and open a new PR:
+
+```bash
+git branch -m old-name fix/1234-short-description
+git push origin -u fix/1234-short-description
+git push origin --delete old-name
+```
+
+---
+
 ## Running Tests
 
 ### All Tests at Once
