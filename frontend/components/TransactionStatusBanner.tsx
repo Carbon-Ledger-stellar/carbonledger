@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { TransactionStreamStatus } from "../hooks/useHorizonTransactionStream";
 import { colors } from "../styles/design-system";
 import { StatusIcon } from "./StatusIcon";
+import LoadingSpinner from "./LoadingSpinner";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -118,11 +119,7 @@ function Spinner() {
           }
         }
       `}</style>
-      <span
-        className="tx-banner-spinner"
-        role="status"
-        aria-label="Loading..."
-      />
+      <LoadingSpinner loading />
     </>
   );
 }
