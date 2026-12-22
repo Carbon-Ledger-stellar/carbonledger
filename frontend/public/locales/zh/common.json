@@ -82,7 +82,8 @@
     "purchaseAria": "购买来自 {project} 的碳信用",
     "addToCartAria": "将 {project} 加入购物车",
     "cardAria": "{project} — {methodology} {vintageYear}",
-    "statusActive": "有效"
+    "statusActive": "有效",
+    "actionsMenuAria": "{project} 的操作"
   },
   "retirementCertificate": {
     "mainAria": "碳信用注销证书",

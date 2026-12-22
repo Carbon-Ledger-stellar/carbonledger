@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MarketListing } from "../lib/api";
 import { formatStroops, formatTonnes, getCountryFlag } from "../lib/carbon-utils";
 import { statusBadge, colors } from "../styles/design-system";
@@ -26,6 +27,63 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
   const projectLabel = listing.projectName || listing.projectId;
   const statusLabel = listing.status === "Active" ? t("statusActive") : listing.status;
 
+  const hasActions = Boolean((onBuyNow || onAddToCart) && listing.status === "Active");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFired = useRef(false);
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenuOpen(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimer.current !== null) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        closeMenu();
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu(true);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen, closeMenu]);
+
+  useEffect(() => clearLongPress, [clearLongPress]);
+
+  const handleTouchStart = () => {
+    longPressFired.current = false;
+    clearLongPress();
+    longPressTimer.current = setTimeout(() => {
+      longPressFired.current = true;
+      setMenuOpen(true);
+    }, 500);
+  };
+
+  const handleTouchEnd = () => {
+    clearLongPress();
+    if (longPressFired.current) {
+      longPressFired.current = false;
+      return;
+    }
+    setMenuOpen((open) => !open);
+  };
+
   return (
     <article
       data-testid="credit-card"
@@ -44,8 +102,64 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
           gap: 1rem;
           transition: box-shadow 0.2s;
         }
-        .credit-card:hover {
+        @media (hover: hover) {
+          .credit-card:hover {
+            box-shadow: 0 4px 6px rgb(0 0 0 / 0.12);
+          }
+        }
+        .credit-card:focus-within {
           box-shadow: 0 4px 6px rgb(0 0 0 / 0.12);
+        }
+        .credit-card-menu-trigger {
+          min-width: 44px;
+          min-height: 44px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: transparent;
+          border: 1px solid ${colors.neutral[200]};
+          border-radius: 0.5rem;
+          color: ${colors.neutral[700]};
+          font-size: 1.25rem;
+          line-height: 1;
+          cursor: pointer;
+          touch-action: manipulation;
+        }
+        .credit-card-menu-trigger:focus-visible {
+          outline: 2px solid ${colors.primary[600]};
+          outline-offset: 2px;
+        }
+        .credit-card-menu {
+          position: absolute;
+          right: 0;
+          top: calc(100% + 0.25rem);
+          z-index: 20;
+          min-width: 12rem;
+          display: flex;
+          flex-direction: column;
+          gap: 0.25rem;
+          padding: 0.25rem;
+          background: ${colors.surface};
+          border: 1px solid ${colors.neutral[200]};
+          border-radius: 0.5rem;
+          box-shadow: 0 8px 20px rgb(0 0 0 / 0.15);
+        }
+        .credit-card-menu button {
+          min-height: 44px;
+          min-width: 44px;
+          padding: 0.5rem 0.75rem;
+          text-align: left;
+          font-size: 0.875rem;
+          font-weight: 600;
+          border: none;
+          border-radius: 0.375rem;
+          background: transparent;
+          color: ${colors.neutral[800]};
+          cursor: pointer;
+        }
+        .credit-card-menu button:focus-visible {
+          outline: 2px solid ${colors.primary[600]};
+          outline-offset: 2px;
         }
         @media (max-width: 639px) {
           .credit-card {
@@ -84,18 +198,71 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
             {projectLabel}
           </h3>
         </div>
-        <span style={{
-          background: badge.bg,
-          color: badge.text,
-          border: `1px solid ${badge.border}`,
-          borderRadius: "9999px",
-          padding: "0.2rem 0.6rem",
-          fontSize: "0.7rem",
-          fontWeight: 600,
-          whiteSpace: "nowrap",
-        }}>
-          {statusLabel}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <span style={{
+            background: badge.bg,
+            color: badge.text,
+            border: `1px solid ${badge.border}`,
+            borderRadius: "9999px",
+            padding: "0.2rem 0.6rem",
+            fontSize: "0.7rem",
+            fontWeight: 600,
+            whiteSpace: "nowrap",
+          }}>
+            {statusLabel}
+          </span>
+          {hasActions && (
+            <div ref={menuRef} style={{ position: "relative" }}>
+              <button
+                ref={triggerRef}
+                type="button"
+                className="credit-card-menu-trigger"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={t("actionsMenuAria", { project: projectLabel })}
+                onClick={() => setMenuOpen((open) => !open)}
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+                onTouchCancel={clearLongPress}
+                onTouchMove={clearLongPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuOpen(true);
+                }}
+              >
+                <span aria-hidden="true">⋯</span>
+              </button>
+              {menuOpen && (
+                <div className="credit-card-menu" role="menu" aria-label={t("actionsMenuAria", { project: projectLabel })}>
+                  {onBuyNow && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu(true);
+                        onBuyNow(listing);
+                      }}
+                    >
+                      {t("purchaseCredits")}
+                    </button>
+                  )}
+                  {onAddToCart && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu(true);
+                        onAddToCart(listing);
+                      }}
+                    >
+                      {t("addToCart")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Methodology badge */}
@@ -151,7 +318,7 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
       </div>
 
       {/* CTA */}
-      {(onBuyNow || onAddToCart) && listing.status === "Active" && (
+      {hasActions && (
         <div className="credit-card-actions" style={{ display: "flex", gap: "0.5rem" }}>
           {onBuyNow && (
             <button
@@ -170,6 +337,8 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
                 border: "none",
                 borderRadius: "0.5rem",
                 padding: "0.6rem 1rem",
+                minHeight: "44px",
+                minWidth: "44px",
                 fontSize: "0.875rem",
                 fontWeight: 600,
                 cursor: "pointer",
@@ -195,6 +364,8 @@ export default function CreditCard({ listing, onAddToCart, onBuyNow }: Props) {
                 border: `1px solid ${colors.primary[300]}`,
                 borderRadius: "0.5rem",
                 padding: "0.6rem 1rem",
+                minHeight: "44px",
+                minWidth: "44px",
                 fontSize: "0.875rem",
                 fontWeight: 600,
                 cursor: "pointer",

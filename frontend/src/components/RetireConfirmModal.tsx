@@ -74,7 +74,11 @@ export function RetireConfirmModal({
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                <Loader2
+                  className="mr-2 h-4 w-4 animate-spin"
+                  role="status"
+                  aria-label="Loading..."
+                />
                 Retiring…
               </>
             ) : (

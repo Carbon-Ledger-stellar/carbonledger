@@ -77,7 +77,13 @@ export default function TransactionStatus({ status, txHash, message, pollProgres
       `}</style>
       
       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-        <span style={{ fontSize: "1.25rem" }} className={cfg.spin ? "tx-spinner" : ""} aria-hidden="true">
+        <span
+          style={{ fontSize: "1.25rem" }}
+          className={cfg.spin ? "tx-spinner" : ""}
+          role={cfg.spin ? "status" : undefined}
+          aria-label={cfg.spin ? "Loading..." : undefined}
+          aria-hidden={cfg.spin ? undefined : "true"}
+        >
           {cfg.spin ? "🔄" : cfg.icon}
         </span>
         <div
