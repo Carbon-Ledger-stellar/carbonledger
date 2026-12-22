@@ -26,6 +26,7 @@ export default function Highlight({ text, query }: HighlightProps) {
               fontWeight: 700,
             }}
           >
+            <span className="sr-only">search result highlighted: </span>
             {part}
           </mark>
         ) : (

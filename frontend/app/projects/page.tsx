@@ -4,7 +4,7 @@ import { useMemo, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useProjects } from "../../lib/api";
 import { formatTonnes } from "../../lib/carbon-utils";
-import { colors, statusBadge } from "../../styles/design-system";
+import { colors, statusBadge, statusGlyph } from "../../styles/design-system";
 import LoadingSkeleton from "../../components/LoadingSkeleton";
 import LazyImage from "../../components/LazyImage";
 import ProjectFilter from "../../components/ProjectFilter";
@@ -138,10 +138,12 @@ export default function ProjectsPage() {
                       {p.country} · {p.vintageYear}
                     </span>
                     <span style={{
+                      display: "inline-flex", alignItems: "center", gap: "0.3rem",
                       background: badge.bg, color: badge.text, border: `1px solid ${badge.border}`,
                       borderRadius: "9999px", padding: "0.15rem 0.5rem", fontSize: "0.7rem", fontWeight: 600,
                       whiteSpace: "nowrap",
                     }}>
+                      <span aria-hidden="true">{statusGlyph(p.status)}</span>
                       {p.status}
                     </span>
                   </div>
