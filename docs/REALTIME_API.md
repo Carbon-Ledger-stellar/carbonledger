@@ -1,13 +1,158 @@
 # Realtime API (WebSocket and Server-Sent Events)
 
-CarbonLedger has two realtime push channels:
+CarbonLedger has three realtime push channels:
 
 | Channel | Transport | Served by | Status |
 |---------|-----------|-----------|--------|
+| [GraphQL subscriptions](#live-prices-priceupdated) | WebSocket, `graphql-ws` protocol | Backend (`/api/v1/graphql`) | **Implemented**, including the live price subscription. Price events have a [known limitation](#live-prices-priceupdated). |
 | [`/ws` gateway](#1-websocket-gateway-ws) | WebSocket, JSON messages | Backend (planned) | **Client only.** The frontend client is implemented, but the backend doesn't run a WebSocket gateway yet. |
 | [`/events` stream](#2-indexer-event-stream-get-events) | Server-Sent Events (SSE) | Indexer (`indexer/src/api/routes.ts`) | **Transport implemented.** Nothing in the indexer publishes events to it yet. |
 
-> **There is no `/prices` WebSocket namespace and no live price ticker.** Issue #1728 assumed one existed. There is no `@nestjs/websockets` or socket.io in the backend. Get prices from the REST API: see [API.md](API.md) and the [oracle price methodology](oracle-price-methodology.md). This document describes what the code actually does today, and will need updating when a gateway or price stream ships.
+> **Looking for the price ticker?** Use the [`priceUpdated` subscription](#live-prices-priceupdated). There is no `/prices` namespace.
+
+---
+
+## Live prices (`priceUpdated`)
+
+Live prices are a GraphQL subscription, not a separate namespace: **there is no `/prices` WebSocket namespace.** Subscribe to `priceUpdated` on the GraphQL endpoint instead. The same connection also serves `creditRetired` and `orderFilled`; see [GraphQL API: Subscriptions](GRAPHQL_API.md#subscriptions) for those.
+
+> **Known limitation: don't rely on this stream for prices yet.** You can connect, authenticate and subscribe, but price events don't currently arrive with usable data:
+>
+> - The backend reads contract events from `${STELLAR_HORIZON_URL}/events` (`backend/src/webhook/horizon.listener.ts`). The public testnet Horizon server returns `404` for that path, so no price events are received from it.
+> - The oracle contract emits `price_upd` as a positional tuple, `(methodology, vintage_year, price_usdc)`, but the backend expects named fields. Without decoding, `methodology`, `vintageYear` and `priceUsdc` are `null`, and a subscription that filters on `methodology` or `vintageYear` never matches.
+> - Only `update_credit_price` triggers the event. Timelocked updates emit `price_exe` or `p_exec`, which the backend ignores.
+>
+> Until this is fixed, poll the REST API for listing prices (see [API.md](API.md)).
+
+### Endpoint
+
+| Setting | Value |
+|---------|-------|
+| URL | `wss://api.carbonledger.com/api/v1/graphql` (local: `ws://localhost:3001/api/v1/graphql`) |
+| Subprotocol | `graphql-transport-ws`, as implemented by the [`graphql-ws`](https://github.com/enisdenjo/graphql-ws) library. socket.io and the older `subscriptions-transport-ws` clients don't work. |
+| Message format | JSON text frames |
+
+### Messages
+
+| Direction | Message | Purpose |
+|-----------|---------|---------|
+| Client → server | `{ "type": "connection_init", "payload": { "authorization": "Bearer <access_token>" } }` | Handshake. Must arrive within 3 s of the socket opening. |
+| Server → client | `{ "type": "connection_ack" }` | Handshake accepted |
+| Client → server | `{ "id": "1", "type": "subscribe", "payload": { "query": "…", "variables": {} } }` | Start a subscription |
+| Server → client | `{ "id": "1", "type": "next", "payload": { "data": { "priceUpdated": { … } } } }` | One price event |
+| Server → client | `{ "id": "1", "type": "error", "payload": [ … ] }` | Subscription rejected, for example because the token is invalid |
+| Either | `{ "id": "1", "type": "complete" }` | Subscription ended |
+
+A client library such as `graphql-ws` handles these messages for you.
+
+### Event payload
+
+Optional arguments: `methodology` (string) and `vintageYear` (integer). If you pass both, an event must match both.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `methodology` | string, nullable | Methodology the price applies to, e.g. `"VCS"` |
+| `vintageYear` | integer, nullable | [Vintage year](GLOSSARY.md#vintage-vintage-year) |
+| `priceUsdc` | string, nullable | Price per credit, passed through from the contract event without conversion. The contract stores prices in stroops (1 USDC = 10,000,000), so `"125000000"` is 12.50 USDC. |
+| `txHash` | string | Transaction hash of the price update |
+| `ledger` | integer, nullable | Ledger the event was emitted in |
+| `contractId` | string, nullable | Oracle contract ID |
+| `updatedAt` | string | ISO-8601 time at which the backend processed the event |
+
+```json
+{
+  "data": {
+    "priceUpdated": {
+      "methodology": "VCS",
+      "vintageYear": 2024,
+      "priceUsdc": "125000000",
+      "txHash": "a3f1…9c2e",
+      "ledger": 51234987,
+      "contractId": "CORACLE…",
+      "updatedAt": "2026-12-19T14:03:11.000Z"
+    }
+  }
+}
+```
+
+### Authentication handshake
+
+1. Get an access token from the REST login flow (see [API Integration Guide](API_INTEGRATION_GUIDE.md)).
+2. Open the socket and send the token in the `connection_init` payload as `authorization: "Bearer <access_token>"`. An HTTP `Authorization` header on the upgrade request is ignored.
+3. The server checks that a bearer token is present, then replies with `connection_ack`.
+4. The token itself is verified when you subscribe, so an expired or revoked token passes step 3 and then fails with an `error` message.
+
+| Failure | Result |
+|---------|--------|
+| No bearer token in `connection_init` | Socket closed with `4403 Forbidden` |
+| No `connection_init` within 3 s | Socket closed with `4408` |
+| Subscribing before `connection_ack` | Socket closed with `4401 Unauthorized` |
+| Invalid, expired or revoked token, or unknown user | `error` message for that subscription. The socket stays open. |
+
+Example, using `graphql-ws` in a browser or Node.js 22+:
+
+```ts
+import { createClient } from "graphql-ws";
+
+export function watchPrices(
+  url: string,
+  getAccessToken: () => Promise<string>, // must return a currently valid token
+  onPrice: (price: unknown) => void,
+) {
+  const client = createClient({
+    url,
+    // Runs on every connect and reconnect, so each one uses a fresh token.
+    connectionParams: async () => ({
+      authorization: `Bearer ${await getAccessToken()}`,
+    }),
+    retryAttempts: Infinity, // the library default is 5
+    // By default only close events are retried. Some runtimes (Node.js, for
+    // example) report a dropped connection as an error event instead.
+    shouldRetry: () => true,
+    on: {
+      // Events missed while offline are not replayed: refetch prices here.
+      connected: () => console.log("connected"),
+    },
+  });
+
+  let stopped = false;
+  const subscribe = () => {
+    if (stopped) return;
+    client.subscribe(
+      {
+        query: `subscription ($methodology: String) {
+          priceUpdated(methodology: $methodology) {
+            methodology vintageYear priceUsdc txHash updatedAt
+          }
+        }`,
+        variables: { methodology: "VCS" },
+      },
+      {
+        next: ({ data }) => onPrice(data?.priceUpdated),
+        error: (err) => console.error("subscription failed", err),
+        // The server completes the stream once the token has expired.
+        complete: () => setTimeout(subscribe, 0),
+      },
+    );
+  };
+  subscribe();
+
+  return () => {
+    stopped = true;
+    void client.dispose();
+  };
+}
+```
+
+### Heartbeat and reconnection
+
+**Heartbeat:** the server sends a WebSocket ping frame every 12 s and terminates the connection if no pong arrives within the next 12 s. Browsers and the Node.js WebSocket client answer automatically. The client doesn't check the server by default. To detect a server that has silently gone away, set the `keepAlive` option in `graphql-ws` and close the socket if no pong arrives.
+
+**Reconnection:** this is the client's job. `graphql-ws` retries dropped connections with exponential backoff (1 s, 2 s, 4 s, … plus 0.3–3 s of random delay), 5 times by default, and restarts active subscriptions after reconnecting. Set `shouldRetry: () => true` as in the example, or some dropped connections won't be retried. Fatal close codes such as `4400` and `4401` are never retried. With these settings, a failing `getAccessToken` is also retried indefinitely, so call the returned stop function when the user's session ends.
+
+**Token expiry:** access tokens last at most 15 minutes. After expiry, the server completes the subscription when the next price event is published, without delivering that event. Subscribe again with a fresh token, as the example does.
+
+**Missed events:** there is no replay. Refetch current prices after every reconnect. With more than one backend replica, you only receive events processed by the replica you're connected to.
 
 ---
 
@@ -110,7 +255,7 @@ Sent on `pause-events` when a contract is resumed.
 
 ### 1.4 Authentication
 
-**There is none today.** The client sends no token, cookie, or query parameter, and there's no auth message in the protocol. This matters for the `user:<publicKey>` channel: as specified, anyone who knows a public key could subscribe to that account's retirement notifications. The data is also public on-chain, but a gateway implementation should still authenticate before serving `user:` channels.
+**There is none on `/ws` today.** The client sends no token, cookie, or query parameter, and there's no auth message in the protocol. This matters for the `user:<publicKey>` channel: as specified, anyone who knows a public key could subscribe to that account's retirement notifications. The data is also public on-chain, but a gateway implementation should still authenticate before serving `user:` channels.
 
 The recommended approach when the gateway is built is to reuse the existing JWT from the REST API's Stellar challenge-response login (see [API Integration Guide](API_INTEGRATION_GUIDE.md)). The gateway should accept the token during the upgrade request and allow `user:<publicKey>` subscriptions only where `publicKey` matches the token's subject. When that's implemented, document the exact mechanism here and update `websocket.ts` to send the token.
 
@@ -204,6 +349,7 @@ Browsers reconnect `EventSource` automatically and send a `Last-Event-ID` header
 
 ## Related documentation
 
+- [GraphQL API](GRAPHQL_API.md#subscriptions): all GraphQL subscriptions
 - [API.md](API.md): REST API (OpenAPI)
 - [Pause API Reference](pause-api-reference.md)
 - [Backend API Reference](../backend/docs/API_REFERENCE.md)

@@ -518,6 +518,8 @@ Every subscription requires the same bearer access token as REST and GraphQL ove
 
 ### `priceUpdated`
 
+> **Known limitation:** price events don't currently arrive with usable data, and `priceUsdc` is passed through in the contract's units (stroops) rather than converted to a decimal such as the `"12.50"` shown below. See [Realtime API: Live prices](REALTIME_API.md#live-prices-priceupdated), which also covers the handshake, heartbeat and reconnection.
+
 ```graphql
 type PriceUpdatedEvent {
   methodology: String      # e.g. "VCS"
