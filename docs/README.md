@@ -61,7 +61,7 @@ correct](#keeping-the-index-correct)).
 | [API Versioning & Deprecation Policy](api-versioning.md) | `/api/v1` versioning and the deprecation lifecycle |
 | [GraphQL API](GRAPHQL_API.md) | GraphQL schema and queries |
 | [API Key Authentication](API_KEY_AUTHENTICATION.md) | Creating, using, rotating and revoking third-party API keys; per-tier rate limits |
-| [Realtime API (WebSocket and SSE)](REALTIME_API.md) | `/ws` WebSocket protocol and the indexer `/events` SSE stream |
+| [Realtime API (WebSocket and SSE)](REALTIME_API.md) | Live price WebSocket subscription, `/ws` protocol and the indexer `/events` SSE stream |
 | [Error Codes](error-codes.md) | Contract error codes with causes and frontend mapping |
 | [Webhook Verification Examples](WEBHOOK_VERIFICATION_EXAMPLES.md) | Verifying webhook signatures |
 | [Satellite Webhook Authentication](satellite-webhook-auth.md) | Authenticating satellite-data webhooks |
